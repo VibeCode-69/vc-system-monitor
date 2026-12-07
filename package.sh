@@ -10,7 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 
 package = Path("package")
 plugin = json.loads((package / "metadata.json").read_text())["KPlugin"]
-archive = Path(f"{plugin['Id']}-v{plugin['Version']}.plasmoid")
+archive = Path(f"vc-system-monitor-v{plugin['Version']}.plasmoid")
 with NamedTemporaryFile(dir=".", suffix=".tmp", delete=False) as temporary:
     staging = Path(temporary.name)
 try:

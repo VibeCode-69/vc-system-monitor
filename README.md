@@ -36,6 +36,8 @@ bash ./install.sh
 
 The script uses `kpackagetool6` to install or upgrade the widget in your user account. To update it, run the same command from the new source folder. If an existing panel widget still shows the old layout, sign out and back in to reload it with your panel settings.
 
+Version 1.1.3 introduces the `org.vc.systemmonitor` widget ID. When moving from an earlier version, add a new panel instance and apply your preferred settings before removing the previous instance.
+
 ### Copy the widget files manually
 
 For a fresh installation, you can also copy the contents of `package/` directly, as described by the original project. Run these commands from the source folder.
@@ -53,10 +55,10 @@ Check that `metadata.json` and `contents/` are directly inside the widget folder
 If you have the ready-made package, run this command from the folder containing the file.
 
 ```sh
-kpackagetool6 --type Plasma/Applet --install ./org.vc.systemmonitor-v1.1.2.plasmoid
+kpackagetool6 --type Plasma/Applet --install ./vc-system-monitor-v1.1.3.plasmoid
 ```
 
-Use `--upgrade` in place of `--install` if the widget is already installed. To build the package yourself, install Python 3 and run `bash ./package.sh` from the source folder. The script prints the path to the finished package.
+Use `--upgrade` in place of `--install` if `org.vc.systemmonitor` is already installed. To build the package yourself, install Python 3 and run `bash ./package.sh` from the source folder. The script prints the path to the finished package.
 
 ### Requirements
 

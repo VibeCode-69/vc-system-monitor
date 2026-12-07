@@ -1,8 +1,12 @@
 # Verifisering og handoff
 
+## Oppdatering 1.1.3
+
+Widgeten bruker ID-en `org.vc.systemmonitor` og bygges som `vc-system-monitor-v1.1.3.plasmoid`. Ved overgang fra en tidligere versjon må den nye instansen legges til i panelet.
+
 ## Oppdatering 1.1.2
 
-Widgeten heter nå **VC System Monitor**. Den beholder ID-en `org.vc.systemmonitor` slik at installerte panelinstanser beholder innstillingene ved oppgradering.
+Visningsnavnet ble endret til **VC System Monitor**. Panelinnstillingene ble bevart ved oppgradering til denne versjonen.
 
 ## Oppdatering 1.1.1
 
@@ -10,7 +14,7 @@ Feltene i panelet fikk mindre luft rundt ikoner, skilletegn og enheter. Normalbr
 
 ## Oppdatering 1.1.0
 
-- Den lokale `main`-grenen i `~/vc-system-monitor` har automatisk GPU- og temperatursensorvalg, manuelle sensorvalg, automatisk paneltekst og konfigurerbare temperaturfarger. Standardintervallet er fortsatt 2000 ms.
+- Versjonen la til automatisk GPU- og temperatursensorvalg, manuelle sensorvalg, automatisk paneltekst og konfigurerbare temperaturfarger. Standardintervallet er 2000 ms.
 - Den virkelige maskinen identifiserte RX 9070 XT som automatisk valg og lot Radeon 610M velges manuelt. Kontrollerte Tccd1, GPU edge og VRAM via sysfs med manuelle valg. Manglende valg og temperaturvalg som tilhørte det andre grafikkortet ga `N/A`.
 - Plasma SDK viste 9 px tekst ved 24 px tilgjengelig panelhøyde og 19 px ved 47 px. Et vertikalt panel med 62 px tilgjengelig bredde valgte 10 px. Manuelt 8 px fungerte i alle tre tilfellene. Qt-testen med KDEs stil bekreftet at fargekoden vises én gang og at et nytt fargevalg blir lagret i innstillingen. Varsel- og kritisk farge ble også kontrollert med Fahrenheit som visningsenhet.
 - Kontrollerte at alle seks popupfanene viste hele navnet på én linje. Med faneraden begrenset til 220 px kunne den rulles horisontalt, med hele navn.
@@ -18,7 +22,7 @@ Feltene i panelet fikk mindre luft rundt ikoner, skilletegn og enheter. Normalbr
 
 ## Første versjon
 
-Lokal gren `vc/system-monitor`, basert på upstream `main` ved `ed41bb8`. Testmaskinen kjører CachyOS med Plasma 6.8.4 og Wayland, Ryzen 7 9700X, Gigabyte Radeon RX 9070 XT og 32 GB DDR5. Forhåndsvisning, måling og skriptkjøring brukte maskinens reelle sensorer.
+Første versjon er basert på upstream `main` ved `ed41bb8`. Testmaskinen kjører CachyOS med Plasma 6.8.4 og Wayland, Ryzen 7 9700X, Gigabyte Radeon RX 9070 XT og 32 GB DDR5. Forhåndsvisning, måling og skriptkjøring brukte maskinens reelle sensorer.
 
 Jeg fant ingen ICM-mal i prosjektmappen eller de lokale prosjektmappene som var relevante for denne oppgaven. Installasjon og drift er dokumentert i rotens README, med test og handoff i det eksisterende `docs/`.
 
@@ -54,6 +58,6 @@ I en separat 20-sekunders måling av hele forhåndsvisningen, inkludert barn som
 
 ## Handoff
 
-- Utvikle videre på `vc/system-monitor`. Utgangspunkt og upstream-lisens er bevart i historikken.
+- Utvikle videre på `main` i VC System Monitor-repoet. Upstream-historikken og lisensen er bevart.
 - `read-sensors.sh` kan kjøres direkte for å kontrollere råverdiene. Bruk `lspci -Dnn`, `sensors -u`, `free -b` og `amdgpu_top --list` ved endring i maskinvare.
 - Test panel og popup med `plasmoidviewer -c org.kde.panel -a "$PWD/package" -f horizontal -l bottomedge -s 600x32` fra Plasma SDK. Bruk separat `XDG_CONFIG_HOME` for testinnstillinger. [KDEs testveiledning](https://develop.kde.org/docs/plasma/widget/testing/).
