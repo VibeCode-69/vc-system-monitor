@@ -2,6 +2,24 @@
 
 VC System Monitor is a KDE Plasma 6 widget for monitoring CPU, GPU, VRAM, and RAM. Each panel section has an icon and two lines of text. Click a section to open its details. The widget has its own ID, `org.vc.systemmonitor`, so it can be installed alongside the original widget. [Original project](https://github.com/LaBatata101/kde-system-monitor)
 
+## Screenshots
+
+![Compact Plasma panel showing CPU, GPU, VRAM, and RAM readings](docs/images/vc-compact-panel.png)
+
+*Compact panel view with all four component sections enabled.*
+
+![GPU detail view with temperatures, a usage graph, and video memory by process](docs/images/vc-gpu-details.png)
+
+*GPU details with hotspot and memory temperatures, power, fan speed, and usage history.*
+
+![CPU detail view with package temperature, power, usage history, and top processes](docs/images/vc-cpu-details.png)
+
+*CPU details with package temperature and power, usage history, and system uptime.*
+
+![Widget settings showing individual metric controls, text size, colors, and units](docs/images/vc-settings.png)
+
+*Widget settings for panel metrics, text size, colors, units, and history graphs.*
+
 ## Install from a downloaded source folder
 
 VC System Monitor uses the same folder structure as the original project. You can install it from a local source folder, a Git clone, or an extracted source ZIP. If the VC System Monitor repository is hosted on GitHub, choose **Code → Download ZIP**. [Download source code from GitHub](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)
