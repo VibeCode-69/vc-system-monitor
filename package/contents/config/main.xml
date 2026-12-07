@@ -2,32 +2,29 @@
 <kcfg xmlns="http://www.kde.org/standards/kcfg/1.0"
       xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
       xsi:schemaLocation="http://www.kde.org/standards/kcfg/1.0
-      http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
+                          http://www.kde.org/standards/kcfg/1.0/kcfg.xsd">
     <kcfgfile name=""/>
     <group name="General">
-        <entry name="updateInterval" type="Int">
-            <default>2000</default>
-        </entry>
-        <entry name="showCpu" type="Bool">
-            <default>true</default>
-        </entry>
-        <entry name="showRam" type="Bool">
-            <default>true</default>
-        </entry>
-        <entry name="showNetwork" type="Bool">
-            <default>true</default>
-        </entry>
-        <entry name="showStorage" type="Bool">
-            <default>true</default>
-        </entry>
-        <entry name="showTemps" type="Bool">
-            <default>true</default>
-        </entry>
-        <entry name="showGpu" type="Bool">
-            <default>true</default>
-        </entry>
-        <entry name="sectionOrder" type="String">
-            <default>temps,network,storage,cpu,gpu,ram</default>
-        </entry>
+        <entry name="showCpuUsage" type="Bool"><default>true</default></entry>
+        <entry name="showCpuTemperature" type="Bool"><default>true</default></entry>
+        <entry name="showCpuPower" type="Bool"><default>true</default></entry>
+        <entry name="showGpuUsage" type="Bool"><default>true</default></entry>
+        <entry name="showGpuHotspot" type="Bool"><default>true</default></entry>
+        <entry name="showGpuPower" type="Bool"><default>true</default></entry>
+        <entry name="showVramPercent" type="Bool"><default>true</default></entry>
+        <entry name="showVramUsed" type="Bool"><default>true</default></entry>
+        <entry name="showVramTemperature" type="Bool"><default>true</default></entry>
+        <entry name="showRamPercent" type="Bool"><default>true</default></entry>
+        <entry name="showRamUsed" type="Bool"><default>true</default></entry>
+        <entry name="updateInterval" type="Int"><default>2000</default></entry>
+        <entry name="panelTextSize" type="Int"><default>11</default></entry>
+        <entry name="customPanelColor" type="Bool"><default>false</default></entry>
+        <entry name="panelColor" type="Color"><default>#eff0f1</default></entry>
+        <entry name="graphColor" type="Color"><default>#00aaff</default></entry>
+        <entry name="graphSecondaryColor" type="Color"><default>#ff6666</default></entry>
+        <entry name="showGraphs" type="Bool"><default>true</default></entry>
+        <entry name="binaryMemory" type="Bool"><default>false</default></entry>
+        <entry name="fahrenheit" type="Bool"><default>false</default></entry>
+        <entry name="gpuSelector" type="String"><default>1002:7550:1458:2424</default></entry>
     </group>
 </kcfg>

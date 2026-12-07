@@ -65,17 +65,27 @@ ColumnLayout {
 
             StatRow {
                 label: "Total:"
-                value: cpuDetailRoot.parentRef.cpuTotal.toFixed(0) + "%"
+                value: cpuDetailRoot.parentRef.metric(cpuDetailRoot.parentRef.cpuUsageAvailable ? cpuDetailRoot.parentRef.cpuTotal : null, "%")
             }
 
             StatRow {
                 label: "User:"
-                value: cpuDetailRoot.parentRef.cpuUser.toFixed(0) + "%"
+                value: cpuDetailRoot.parentRef.metric(cpuDetailRoot.parentRef.cpuUsageAvailable ? cpuDetailRoot.parentRef.cpuUser : null, "%")
             }
 
             StatRow {
                 label: "System:"
-                value: cpuDetailRoot.parentRef.cpuSystem.toFixed(0) + "%"
+                value: cpuDetailRoot.parentRef.metric(cpuDetailRoot.parentRef.cpuUsageAvailable ? cpuDetailRoot.parentRef.cpuSystem : null, "%")
+            }
+
+            StatRow {
+                label: "Tctl:"
+                value: cpuDetailRoot.parentRef.temp(cpuDetailRoot.parentRef.cpuTctl)
+            }
+
+            StatRow {
+                label: "Package power:"
+                value: cpuDetailRoot.parentRef.metric(cpuDetailRoot.parentRef.cpuPower, "W")
             }
         }
     }
@@ -178,7 +188,7 @@ ColumnLayout {
             anchors.right: cpuUsageRow.right
             anchors.verticalCenter: cpuUsageRow.verticalCenter
             width: cpuDetailRoot.axisLabelWidth
-            text: cpuDetailRoot.parentRef.cpuTotal.toFixed(0) + "%"
+            text: cpuDetailRoot.parentRef.metric(cpuDetailRoot.parentRef.cpuUsageAvailable ? cpuDetailRoot.parentRef.cpuTotal : null, "%")
             font.pixelSize: 10
             horizontalAlignment: Text.AlignLeft
             elide: Text.ElideRight
@@ -188,6 +198,7 @@ ColumnLayout {
     // CPU History Graph
     ColumnLayout {
         id: cpuHistoryArea
+        visible: cpuDetailRoot.parentRef.settings.showGraphs
 
         Layout.fillWidth: true
         Layout.leftMargin: Kirigami.Units.smallSpacing
@@ -220,6 +231,10 @@ ColumnLayout {
                 property color themeTextColor: Kirigami.Theme.textColor
 
                 anchors.fill: cpuGraphContainer
+                property color primaryColor: cpuDetailRoot.parentRef.graphColor
+                property color secondaryColor: cpuDetailRoot.parentRef.graphSecondaryColor
+                onPrimaryColorChanged: cpuGraph.requestPaint()
+                onSecondaryColorChanged: cpuGraph.requestPaint()
                 onThemeTextColorChanged: cpuGraph.requestPaint()
                 onPaint: {
                     let ctx = cpuGraph.getContext("2d");
@@ -243,7 +258,7 @@ ColumnLayout {
                         return;
 
                     // Fill area
-                    ctx.fillStyle = Qt.rgba(0, 0.6, 1, 0.2);
+                    ctx.fillStyle = cpuDetailRoot.parentRef.withAlpha(cpuDetailRoot.parentRef.graphColor, 0.2);
                     ctx.beginPath();
                     ctx.moveTo(0, cpuGraph.height);
                     for (let i = 0; i < history.length; i++) {
@@ -255,7 +270,7 @@ ColumnLayout {
                     ctx.closePath();
                     ctx.fill();
                     // Line
-                    ctx.strokeStyle = "#00aaff";
+                    ctx.strokeStyle = cpuDetailRoot.parentRef.graphColor;
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     for (let j = 0; j < history.length; j++) {
@@ -338,7 +353,7 @@ ColumnLayout {
 
                 Text {
                     anchors.left: cpuXAxisContainer.left
-                    text: "5 mins ago"
+                    text: cpuDetailRoot.parentRef.historySpan(cpuDetailRoot.parentRef.cpuHistory.length)
                     color: cpuDetailRoot.parentRef.themeGraphLabelColor
                     font.pixelSize: 9
                 }
@@ -393,33 +408,6 @@ ColumnLayout {
                 font.pixelSize: 11
                 horizontalAlignment: Text.AlignRight
             }
-        }
-    }
-
-    // GPUs
-    PlasmaComponents.Label {
-        Layout.fillWidth: true
-        horizontalAlignment: Text.AlignHCenter
-        text: "GPUs"
-        font.bold: true
-        font.pixelSize: 12
-        visible: cpuDetailRoot.parentRef.gpus.length > 0
-    }
-
-    Repeater {
-        model: cpuDetailRoot.parentRef.gpus
-
-        delegate: PlasmaComponents.Label {
-            id: gpuLabel
-
-            required property string modelData
-
-            Layout.fillWidth: true
-            Layout.leftMargin: Kirigami.Units.smallSpacing
-            text: gpuLabel.modelData
-            font.pixelSize: 10
-            elide: Text.ElideRight
-            horizontalAlignment: Text.AlignHCenter
         }
     }
 

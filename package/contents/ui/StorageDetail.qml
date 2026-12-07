@@ -39,6 +39,7 @@ ColumnLayout {
 
     // Storage read/write history graph
     ColumnLayout {
+        visible: storageDetailRoot.parentRef.settings.showGraphs
         Layout.fillWidth: true
         Layout.leftMargin: Kirigami.Units.smallSpacing
         Layout.rightMargin: Kirigami.Units.smallSpacing
@@ -57,6 +58,10 @@ ColumnLayout {
                 property color themeTextColor: Kirigami.Theme.textColor
 
                 anchors.fill: storageGraphContainer
+                property color primaryColor: storageDetailRoot.parentRef.graphColor
+                property color secondaryColor: storageDetailRoot.parentRef.graphSecondaryColor
+                onPrimaryColorChanged: storageGraph.requestPaint()
+                onSecondaryColorChanged: storageGraph.requestPaint()
                 onThemeTextColorChanged: storageGraph.requestPaint()
                 onPaint: {
                     let ctx = storageGraph.getContext("2d");
@@ -95,7 +100,7 @@ ColumnLayout {
                     if (history.length < 2)
                         return;
 
-                    ctx.fillStyle = Qt.rgba(0, 0.6, 1, 0.2);
+                    ctx.fillStyle = storageDetailRoot.parentRef.withAlpha(storageDetailRoot.parentRef.graphColor, 0.2);
                     ctx.beginPath();
                     ctx.moveTo(0, readBottom);
                     for (let i = 0; i < history.length; i++) {
@@ -106,7 +111,7 @@ ColumnLayout {
                     ctx.lineTo(plotWidth, readBottom);
                     ctx.closePath();
                     ctx.fill();
-                    ctx.strokeStyle = "#00aaff";
+                    ctx.strokeStyle = storageDetailRoot.parentRef.graphColor;
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     for (let j = 0; j < history.length; j++) {
@@ -118,7 +123,7 @@ ColumnLayout {
                             ctx.lineTo(x2, y2);
                     }
                     ctx.stroke();
-                    ctx.fillStyle = Qt.rgba(1, 0.27, 0.27, 0.2);
+                    ctx.fillStyle = storageDetailRoot.parentRef.withAlpha(storageDetailRoot.parentRef.graphSecondaryColor, 0.2);
                     ctx.beginPath();
                     ctx.moveTo(0, storageGraph.height);
                     for (let k = 0; k < history.length; k++) {
@@ -129,7 +134,7 @@ ColumnLayout {
                     ctx.lineTo(plotWidth, storageGraph.height);
                     ctx.closePath();
                     ctx.fill();
-                    ctx.strokeStyle = "#ff4444";
+                    ctx.strokeStyle = storageDetailRoot.parentRef.graphSecondaryColor;
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     for (let l = 0; l < history.length; l++) {
@@ -237,7 +242,7 @@ ColumnLayout {
 
                     anchors.left: storageXAxisLabels.left
                     anchors.top: storageXAxisLabels.top
-                    text: "5min ago"
+                    text: storageDetailRoot.parentRef.historySpan(storageDetailRoot.parentRef.storageHistory.length)
                     color: storageDetailRoot.parentRef.themeGraphLabelColor
                     font.pixelSize: 9
                 }
@@ -264,7 +269,7 @@ ColumnLayout {
                 Rectangle {
                     width: 12
                     height: 3
-                    color: "#00aaff"
+                    color: storageDetailRoot.parentRef.graphColor
                     radius: 1
                 }
 
@@ -276,7 +281,7 @@ ColumnLayout {
                 Rectangle {
                     width: 12
                     height: 3
-                    color: "#ff4444"
+                    color: storageDetailRoot.parentRef.graphSecondaryColor
                     radius: 1
                 }
 

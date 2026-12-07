@@ -16,18 +16,27 @@ Rectangle {
     property color hoverColor: "transparent"
     property bool tooltipActive: true
 
+    activeFocusOnTab: true
+    Accessible.role: Accessible.Button
+    Accessible.name: title
+    Accessible.description: summary
+    Accessible.onPressAction: clicked()
+    Keys.onSpacePressed: clicked()
+    Keys.onReturnPressed: clicked()
+
     signal clicked
 
     implicitWidth: contentLayout.implicitWidth + compactSection.horizontalPadding * 2
     implicitHeight: Math.max(compactSection.contentMinimumHeight, contentLayout.implicitHeight) + compactSection.verticalPadding * 2
     radius: 3
-    color: compactSectionToolTipArea.containsMouse ? compactSection.hoverColor : "transparent"
+    color: (compactSectionToolTipArea.containsMouse || compactSection.activeFocus) ? compactSection.hoverColor : "transparent"
 
     RowLayout {
         id: contentLayout
 
         anchors.verticalCenter: compactSection.verticalCenter
         anchors.left: compactSection.left
+        anchors.right: compactSection.right
         anchors.leftMargin: compactSection.horizontalPadding
         anchors.rightMargin: compactSection.horizontalPadding
         spacing: Kirigami.Units.smallSpacing

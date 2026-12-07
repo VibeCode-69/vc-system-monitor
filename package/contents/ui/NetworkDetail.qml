@@ -35,6 +35,7 @@ ColumnLayout {
     // Network history graph
     Canvas {
         id: netGraph
+        visible: networkDetailRoot.parentRef.settings.showGraphs
 
         property color themeTextColor: Kirigami.Theme.textColor
 
@@ -42,6 +43,10 @@ ColumnLayout {
         Layout.leftMargin: Kirigami.Units.smallSpacing
         Layout.rightMargin: Kirigami.Units.smallSpacing
         height: 80
+        property color primaryColor: networkDetailRoot.parentRef.graphColor
+        property color secondaryColor: networkDetailRoot.parentRef.graphSecondaryColor
+        onPrimaryColorChanged: netGraph.requestPaint()
+        onSecondaryColorChanged: netGraph.requestPaint()
         onThemeTextColorChanged: netGraph.requestPaint()
         onPaint: {
             let ctx = netGraph.getContext("2d");
@@ -79,7 +84,7 @@ ColumnLayout {
                 return;
 
             // Upload (red)
-            ctx.fillStyle = Qt.rgba(1, 0.27, 0.27, 0.2);
+            ctx.fillStyle = networkDetailRoot.parentRef.withAlpha(networkDetailRoot.parentRef.graphSecondaryColor, 0.2);
             ctx.beginPath();
             ctx.moveTo(0, uploadBottom);
             for (let i = 0; i < history.length; i++) {
@@ -90,7 +95,7 @@ ColumnLayout {
             ctx.lineTo(netGraph.width, uploadBottom);
             ctx.closePath();
             ctx.fill();
-            ctx.strokeStyle = "#ff4444";
+            ctx.strokeStyle = networkDetailRoot.parentRef.graphSecondaryColor;
             ctx.lineWidth = 1.5;
             ctx.beginPath();
             for (let j = 0; j < history.length; j++) {
@@ -103,7 +108,7 @@ ColumnLayout {
             }
             ctx.stroke();
             // Download (blue)
-            ctx.fillStyle = Qt.rgba(0, 0.6, 1, 0.2);
+            ctx.fillStyle = networkDetailRoot.parentRef.withAlpha(networkDetailRoot.parentRef.graphColor, 0.2);
             ctx.beginPath();
             ctx.moveTo(0, netGraph.height);
             for (let k = 0; k < history.length; k++) {
@@ -114,7 +119,7 @@ ColumnLayout {
             ctx.lineTo(netGraph.width, netGraph.height);
             ctx.closePath();
             ctx.fill();
-            ctx.strokeStyle = "#00aaff";
+            ctx.strokeStyle = networkDetailRoot.parentRef.graphColor;
             ctx.lineWidth = 1.5;
             ctx.beginPath();
             for (let l = 0; l < history.length; l++) {
@@ -146,6 +151,7 @@ ColumnLayout {
 
     // Legend
     RowLayout {
+        visible: networkDetailRoot.parentRef.settings.showGraphs
         Layout.fillWidth: true
         Layout.leftMargin: Kirigami.Units.smallSpacing
         spacing: Kirigami.Units.smallSpacing
@@ -153,7 +159,7 @@ ColumnLayout {
         Rectangle {
             width: 12
             height: 3
-            color: "#00aaff"
+            color: networkDetailRoot.parentRef.graphColor
             radius: 1
         }
 
@@ -165,7 +171,7 @@ ColumnLayout {
         Rectangle {
             width: 12
             height: 3
-            color: "#ff4444"
+            color: networkDetailRoot.parentRef.graphSecondaryColor
             radius: 1
         }
 

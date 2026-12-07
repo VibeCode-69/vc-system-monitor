@@ -1,203 +1,206 @@
-pragma ComponentBehavior: Bound
-
 import QtQuick
 import QtQuick.Controls as QQC2
+import QtQuick.Dialogs
 import QtQuick.Layouts
-import org.kde.kcmutils as KCM
 import org.kde.kirigami as Kirigami
 
-KCM.SimpleKCM {
-    id: configGeneral
+Kirigami.ScrollablePage {
+    id: page
 
-    property alias cfg_showCpu: showCpu.checked
-    property alias cfg_showRam: showRam.checked
-    property alias cfg_showNetwork: showNetwork.checked
-    property alias cfg_showStorage: showStorage.checked
-    property alias cfg_showTemps: showTemps.checked
-    property alias cfg_showGpu: showGpu.checked
+    implicitWidth: Kirigami.Units.gridUnit * 32
+    implicitHeight: Kirigami.Units.gridUnit * 24
+
+    property alias cfg_showCpuUsage: showCpuUsage.checked
+    property alias cfg_showCpuTemperature: showCpuTemperature.checked
+    property alias cfg_showCpuPower: showCpuPower.checked
+    property alias cfg_showGpuUsage: showGpuUsage.checked
+    property alias cfg_showGpuHotspot: showGpuHotspot.checked
+    property alias cfg_showGpuPower: showGpuPower.checked
+    property alias cfg_showVramPercent: showVramPercent.checked
+    property alias cfg_showVramUsed: showVramUsed.checked
+    property alias cfg_showVramTemperature: showVramTemperature.checked
+    property alias cfg_showRamPercent: showRamPercent.checked
+    property alias cfg_showRamUsed: showRamUsed.checked
     property alias cfg_updateInterval: updateInterval.value
-    property string cfg_sectionOrder: "temps,network,storage,cpu,gpu,ram"
-
-    property bool cfg_showCpuDefault
-    property bool cfg_showRamDefault
-    property bool cfg_showNetworkDefault
-    property bool cfg_showStorageDefault
-    property bool cfg_showTempsDefault
-    property bool cfg_showGpuDefault
+    property alias cfg_panelTextSize: panelTextSize.value
+    property alias cfg_customPanelColor: customPanelColor.checked
+    property alias cfg_panelColor: panelColor.swatch
+    property alias cfg_graphColor: graphColor.swatch
+    property alias cfg_graphSecondaryColor: graphSecondaryColor.swatch
+    property alias cfg_showGraphs: showGraphs.checked
+    property alias cfg_binaryMemory: binaryMemory.checked
+    property alias cfg_fahrenheit: fahrenheit.checked
+    property alias cfg_gpuSelector: gpuSelector.text
+    property bool cfg_showCpuUsageDefault
+    property bool cfg_showCpuTemperatureDefault
+    property bool cfg_showCpuPowerDefault
+    property bool cfg_showGpuUsageDefault
+    property bool cfg_showGpuHotspotDefault
+    property bool cfg_showGpuPowerDefault
+    property bool cfg_showVramPercentDefault
+    property bool cfg_showVramUsedDefault
+    property bool cfg_showVramTemperatureDefault
+    property bool cfg_showRamPercentDefault
+    property bool cfg_showRamUsedDefault
     property int cfg_updateIntervalDefault
-    property string cfg_sectionOrderDefault
+    property int cfg_panelTextSizeDefault
+    property bool cfg_customPanelColorDefault
+    property color cfg_panelColorDefault
+    property color cfg_graphColorDefault
+    property color cfg_graphSecondaryColorDefault
+    property bool cfg_showGraphsDefault
+    property bool cfg_binaryMemoryDefault
+    property bool cfg_fahrenheitDefault
+    property string cfg_gpuSelectorDefault
 
-    readonly property var defaultSectionOrder: ["temps", "network", "storage", "cpu", "gpu", "ram"]
-    property bool updatingSectionOrder: false
-
-    function sectionLabel(key) {
-        switch (key) {
-        case "cpu":
-            return "CPU";
-        case "ram":
-            return "RAM";
-        case "network":
-            return "Network";
-        case "storage":
-            return "Storage";
-        case "temps":
-            return "Temperatures";
-        case "gpu":
-            return "GPU";
-        }
-        return key;
+    ColorDialog {
+        id: colors
+        property ColorButton control
+        onAccepted: control.swatch = selectedColor
     }
 
-    function normalizedSectionOrder(order) {
-        let result = [];
-        let seen = {};
-        let parts = String(order || "").split(",");
-        for (let i = 0; i < parts.length; i++) {
-            let key = parts[i].trim();
-            if (configGeneral.defaultSectionOrder.indexOf(key) !== -1 && !seen[key]) {
-                result.push(key);
-                seen[key] = true;
-            }
-        }
-        for (let j = 0; j < configGeneral.defaultSectionOrder.length; j++) {
-            let defaultKey = configGeneral.defaultSectionOrder[j];
-            if (!seen[defaultKey]) {
-                result.push(defaultKey);
-            }
-        }
-        return result;
-    }
+    component ColorButton: QQC2.Button {
+        id: button
+        property color swatch: "white"
+        required property string description
 
-    function rebuildSectionOrderModel() {
-        if (configGeneral.updatingSectionOrder)
-            return;
-        sectionOrderModel.clear();
-        let order = configGeneral.normalizedSectionOrder(configGeneral.cfg_sectionOrder);
-        for (let i = 0; i < order.length; i++) {
-            sectionOrderModel.append({
-                key: order[i],
-                label: configGeneral.sectionLabel(order[i])
-            });
-        }
-    }
-
-    function syncSectionOrderConfig() {
-        let order = [];
-        for (let i = 0; i < sectionOrderModel.count; i++) {
-            order.push(sectionOrderModel.get(i).key);
-        }
-        configGeneral.updatingSectionOrder = true;
-        configGeneral.cfg_sectionOrder = order.join(",");
-        configGeneral.updatingSectionOrder = false;
-    }
-
-    function moveSection(from, to) {
-        if (to < 0 || to >= sectionOrderModel.count)
-            return;
-        sectionOrderModel.move(from, to, 1);
-        configGeneral.syncSectionOrderConfig();
-    }
-
-    onCfg_sectionOrderChanged: configGeneral.rebuildSectionOrderModel()
-    Component.onCompleted: configGeneral.rebuildSectionOrderModel()
-
-    ListModel {
-        id: sectionOrderModel
-    }
-
-    ColumnLayout {
-        spacing: Kirigami.Units.largeSpacing
-
-        Kirigami.FormLayout {
-            QQC2.Switch {
-                id: showCpu
-                text: "CPU"
-                Kirigami.FormData.label: "Show:"
-            }
-
-            QQC2.Switch {
-                id: showRam
-                text: "RAM"
-            }
-
-            QQC2.Switch {
-                id: showNetwork
-                text: "Network"
-            }
-
-            QQC2.Switch {
-                id: showStorage
-                text: "Storage"
-            }
-
-            QQC2.Switch {
-                id: showTemps
-                text: "Temperatures"
-            }
-
-            QQC2.Switch {
-                id: showGpu
-                text: "GPU"
-            }
-
-            QQC2.SpinBox {
-                id: updateInterval
-                from: 500
-                to: 10000
-                stepSize: 500
-                editable: true
-                textFromValue: function (value) {
-                    return value + " ms";
-                }
-                valueFromText: function (text) {
-                    return parseInt(text) || 2000;
-                }
-                Kirigami.FormData.label: "Update interval:"
-            }
+        text: String(swatch)
+        Accessible.name: description
+        onClicked: {
+            colors.control = button;
+            colors.selectedColor = swatch;
+            colors.open();
         }
 
-        ColumnLayout {
-            Layout.fillWidth: true
-            spacing: Kirigami.Units.smallSpacing
+        contentItem: RowLayout {
+            Rectangle {
+                implicitWidth: Kirigami.Units.iconSizes.small
+                implicitHeight: implicitWidth
+                color: button.swatch
+                border.color: Kirigami.Theme.disabledTextColor
+            }
 
             QQC2.Label {
-                text: "Panel section order"
-                font.bold: true
+                text: button.text
             }
+        }
+    }
 
-            Repeater {
-                model: sectionOrderModel
+    Kirigami.FormLayout {
+        QQC2.Label {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Panel metrics"
+        }
 
-                RowLayout {
-                    id: sectionOrderRow
+        RowLayout {
+            Kirigami.FormData.label: "CPU"
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.CheckBox { id: showCpuUsage; text: "Usage (%)" }
+            QQC2.CheckBox { id: showCpuTemperature; text: "Tctl" }
+            QQC2.CheckBox { id: showCpuPower; text: "Power (W)" }
+        }
 
-                    required property int index
-                    required property string label
+        RowLayout {
+            Kirigami.FormData.label: "GPU"
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.CheckBox { id: showGpuUsage; text: "Usage (%)" }
+            QQC2.CheckBox { id: showGpuHotspot; text: "Hotspot" }
+            QQC2.CheckBox { id: showGpuPower; text: "Power (W)" }
+        }
 
-                    Layout.fillWidth: true
-                    spacing: Kirigami.Units.smallSpacing
+        RowLayout {
+            Kirigami.FormData.label: "VRAM"
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.CheckBox { id: showVramPercent; text: "Used (%)" }
+            QQC2.CheckBox { id: showVramUsed; text: "Used memory" }
+            QQC2.CheckBox { id: showVramTemperature; text: "Memory temperature" }
+        }
 
-                    QQC2.Label {
-                        Layout.fillWidth: true
-                        text: sectionOrderRow.label
-                    }
+        RowLayout {
+            Kirigami.FormData.label: "RAM"
+            spacing: Kirigami.Units.smallSpacing
+            QQC2.CheckBox { id: showRamPercent; text: "Used (%)" }
+            QQC2.CheckBox { id: showRamUsed; text: "Used memory" }
+        }
 
-                    QQC2.ToolButton {
-                        enabled: sectionOrderRow.index > 0
-                        icon.name: "go-up-symbolic"
-                        display: QQC2.AbstractButton.IconOnly
-                        onClicked: configGeneral.moveSection(sectionOrderRow.index, sectionOrderRow.index - 1)
-                        QQC2.ToolTip.text: "Move up"
-                    }
+        QQC2.Label {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Display"
+        }
 
-                    QQC2.ToolButton {
-                        enabled: sectionOrderRow.index < sectionOrderModel.count - 1
-                        icon.name: "go-down-symbolic"
-                        display: QQC2.AbstractButton.IconOnly
-                        onClicked: configGeneral.moveSection(sectionOrderRow.index, sectionOrderRow.index + 1)
-                        QQC2.ToolTip.text: "Move down"
-                    }
-                }
+        QQC2.SpinBox {
+            id: panelTextSize
+            Kirigami.FormData.label: "Panel text size"
+            from: 8
+            to: 24
+            editable: true
+        }
+
+        QQC2.CheckBox {
+            id: customPanelColor
+            Kirigami.FormData.label: "Panel text color"
+            text: "Use custom color"
+        }
+
+        ColorButton {
+            id: panelColor
+            description: "Choose panel text color"
+            enabled: customPanelColor.checked
+        }
+
+        QQC2.CheckBox {
+            id: binaryMemory
+            Kirigami.FormData.label: "Units"
+            text: "Use GiB instead of GB"
+        }
+
+        QQC2.CheckBox {
+            id: fahrenheit
+            text: "Use Fahrenheit instead of Celsius"
+        }
+
+        QQC2.CheckBox {
+            id: showGraphs
+            Kirigami.FormData.label: "Popup graphs"
+            text: "Show history graphs"
+        }
+
+        ColorButton {
+            id: graphColor
+            Kirigami.FormData.label: "Main graph color"
+            description: "Choose main graph color"
+            enabled: showGraphs.checked
+        }
+
+        ColorButton {
+            id: graphSecondaryColor
+            Kirigami.FormData.label: "Secondary graph color"
+            description: "Choose secondary graph color"
+            enabled: showGraphs.checked
+        }
+
+        QQC2.Label {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Sampling"
+        }
+
+        QQC2.SpinBox {
+            id: updateInterval
+            Kirigami.FormData.label: "Update interval (ms)"
+            from: 500
+            to: 10000
+            stepSize: 500
+            editable: true
+        }
+
+        QQC2.TextField {
+            id: gpuSelector
+            Kirigami.FormData.label: "GPU PCI identifier"
+            placeholderText: "1002:7550:1458:2424"
+            selectByMouse: true
+            maximumLength: 19
+            validator: RegularExpressionValidator {
+                regularExpression: /(?:[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]|(?:[0-9a-fA-F]{4}:){3}[0-9a-fA-F]{4})/
             }
         }
     }

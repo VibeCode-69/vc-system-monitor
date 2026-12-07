@@ -61,7 +61,7 @@ ColumnLayout {
                         anchors.top: temperatureTrack.top
                         anchors.bottom: temperatureTrack.bottom
                         anchors.margins: 1
-                        width: (temperatureTrack.width - 2) * Math.min(1, temperatureRow.modelData.value / 110)
+                        width: (temperatureTrack.width - 2) * Math.max(0, Math.min(1, temperatureRow.modelData.value / 110))
                         color: temperatureRow.modelData.value > 90 ? "#ff4444" : temperatureRow.modelData.value > 75 ? "#ffaa00" : "#00aaff"
                         radius: 2
 
@@ -75,7 +75,7 @@ ColumnLayout {
             }
 
             PlasmaComponents.Label {
-                text: temperatureRow.modelData.value.toFixed(1) + " °C"
+                text: tempDetailRoot.parentRef.temp(temperatureRow.modelData.value)
                 font.pixelSize: 11
                 font.bold: true
                 color: {
@@ -93,11 +93,24 @@ ColumnLayout {
         }
     }
 
+    Repeater {
+        model: tempDetailRoot.parentRef.fans
+
+        StatRow {
+            required property var modelData
+            Layout.fillWidth: true
+            Layout.leftMargin: Kirigami.Units.smallSpacing
+            Layout.rightMargin: Kirigami.Units.smallSpacing
+            label: modelData.label
+            value: tempDetailRoot.parentRef.metric(modelData.value, "rpm")
+        }
+    }
+
     PlasmaComponents.Label {
-        visible: tempDetailRoot.parentRef.temperatures.length === 0
+        visible: tempDetailRoot.parentRef.temperatures.length === 0 && tempDetailRoot.parentRef.fans.length === 0
         Layout.fillWidth: true
         horizontalAlignment: Text.AlignHCenter
-        text: "Install lm-sensors for temperature data"
+        text: "No temperature or fan data from lm-sensors"
         font.italic: true
         font.pixelSize: 10
     }

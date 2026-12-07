@@ -2,7 +2,6 @@ import QtQuick
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.components as PlasmaComponents
-import org.kde.plasma.plasmoid
 
 Item {
     id: fullRoot
@@ -30,6 +29,22 @@ Item {
         height: mainColumn.implicitHeight
         spacing: 0
 
+        PlasmaComponents.TabBar {
+            Layout.fillWidth: true
+            currentIndex: fullRoot.activeSection
+
+            Repeater {
+                model: ["CPU", "RAM", "Network", "Storage", "Sensors", "GPU"]
+
+                PlasmaComponents.TabButton {
+                    required property string modelData
+                    required property int index
+                    text: modelData
+                    onClicked: fullRoot.parentRef.selectedSection = index
+                }
+            }
+        }
+
         // CPU
         DetailHeader {
             parentRef: fullRoot.parentRef
@@ -47,34 +62,34 @@ Item {
         // GPU
         DetailHeader {
             parentRef: fullRoot.parentRef
-            visible: fullRoot.activeSection === 5 && Plasmoid.configuration.showGpu
+            visible: fullRoot.activeSection === 5
             title: "GPU"
             icon: "am-gpu-symbolic"
             value: fullRoot.parentRef.gpuUsageText()
-            barValue: fullRoot.parentRef.gpuUsage / 100
+            barValue: (fullRoot.parentRef.gpuUsage ?? 0) / 100
             barColor: fullRoot.parentRef.gpuUsage > 85 ? "#ff4444" : "#00aaff"
         }
 
         GpuDetail {
             parentRef: fullRoot.parentRef
-            visible: fullRoot.activeSection === 5 && Plasmoid.configuration.showGpu
+            visible: fullRoot.activeSection === 5
             Layout.fillWidth: true
         }
 
         // RAM
         DetailHeader {
             parentRef: fullRoot.parentRef
-            visible: fullRoot.activeSection === 1 && Plasmoid.configuration.showRam
+            visible: fullRoot.activeSection === 1
             title: "RAM"
             icon: "am-memory-symbolic"
-            value: fullRoot.parentRef.ramTotal > 0 ? (fullRoot.parentRef.ramUsed / 1024).toFixed(1) + " / " + (fullRoot.parentRef.ramTotal / 1024).toFixed(1) + " GB" : "..."
+            value: fullRoot.parentRef.ramFraction !== null ? fullRoot.parentRef.memory(fullRoot.parentRef.ramUsed) + " / " + fullRoot.parentRef.memory(fullRoot.parentRef.ramTotal) : "N/A"
             barValue: fullRoot.parentRef.ramTotal > 0 ? fullRoot.parentRef.ramUsed / fullRoot.parentRef.ramTotal : 0
             barColor: fullRoot.parentRef.ramTotal > 0 && (fullRoot.parentRef.ramUsed / fullRoot.parentRef.ramTotal) > 0.85 ? "#ff4444" : "#00aaff"
         }
 
         RamDetail {
             parentRef: fullRoot.parentRef
-            visible: fullRoot.activeSection === 1 && Plasmoid.configuration.showRam
+            visible: fullRoot.activeSection === 1
             Layout.fillWidth: true
         }
 
@@ -115,9 +130,9 @@ Item {
         DetailHeader {
             parentRef: fullRoot.parentRef
             visible: fullRoot.activeSection === 4
-            title: "Temperatures"
+            title: "Sensors"
             icon: "am-temperature-symbolic"
-            value: fullRoot.parentRef.temperatures.length > 0 ? fullRoot.parentRef.temperatures[0].value.toFixed(1) + " °C" : "N/A"
+            value: fullRoot.parentRef.temperatures.length > 0 ? fullRoot.parentRef.temp(fullRoot.parentRef.temperatures[0].value) : "N/A"
             barValue: fullRoot.parentRef.temperatures.length > 0 ? fullRoot.parentRef.temperatures[0].value / 100 : 0
             barColor: fullRoot.parentRef.temperatures.length > 0 && fullRoot.parentRef.temperatures[0].value > 80 ? "#ff4444" : "#ffaa00"
         }

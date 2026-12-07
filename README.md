@@ -1,99 +1,47 @@
-# System Monitor
+# VC System Monitor
 
-A panel-friendly system monitor widget for KDE Plasma 6. It shows live CPU, GPU,
-memory, network, storage and temperature information in a compact panel view,
-with expanded details for deeper inspection.
+VC System Monitor er en KDE Plasma 6-widget med to tekstlinjer per komponent. Standardoppsettet følger Ryzen 7 9700X og Gigabyte Radeon RX 9070 XT på målmaskinen. Widget-ID er `org.vc.systemmonitor`. Den kan installeres sammen med upstream-widgeten `com.labatata.sysmonitor`.
 
-## Screenshots
+| Komponent | Målinger i panelet |
+| --- | --- |
+| CPU | Belastning i %, Tctl og pakkeeffekt i W |
+| GPU | Belastning i %, hotspot/junction og effekt i W |
+| VRAM | Brukt minne i % og GB, samt minnetemperatur |
+| RAM | Brukt minne i % og GB |
 
-![Compact panel view](docs/images/compact-view.png)
+Klikk på en komponent for å åpne detaljvisningen. Popupen har faner for CPU, RAM, nettverk, lagring, sensorer og GPU. CPU- og GPU-historikk, RAM-, nettverks- og lagringsgrafer, prosessoversikter og tilgjengelige viftehastigheter finnes her. VRAM åpner GPU-fanen.
 
-*Compact panel layout with the enabled monitor sections.*
+## Installer eller oppdater
 
-![Expanded system monitor view](docs/images/expanded-view.png)
+Krever KDE Plasma 6 med Plasma5Support («executable»), Bash og Linux med lesetilgang til de relevante kjernesensorene. Installer `lm-sensors` for popupfanen **Sensors**. `pciutils` er valgfritt og gir produktnavn ved bruk av et annet PCI-kort.
 
-*Expanded popup with detailed metrics, graphs and process summaries.*
-
-![Configuration view](docs/images/configuration-view.png)
-*Configuration page for section visibility, order and update behavior.*
-
-## Features
-
-- Compact panel sections for CPU, GPU, RAM, network, storage and temperatures.
-- Expanded detail views with graphs, usage bars and top process summaries.
-- Configurable section visibility and order.
-- CPU usage, per-core usage, clock and top CPU processes.
-- RAM and swap usage, cache information and top memory processes.
-- Network upload/download rates.
-- Storage usage and disk read/write rates.
-- GPU usage, clock, temperature, memory and GPU process information when available.
-- Temperature data from `lm-sensors`.
-
-## Requirements
-
-- KDE Plasma 6.
-- `lm-sensors` for temperature readings.
-
-## Install
-
-From the repository root:
+Kjør fra prosjektmappen.
 
 ```sh
 ./install.sh
 ```
 
-Then add the widget to your panel:
+Åpne Plasma-panelets widgetvelger, søk etter **VC System Monitor** og legg den på ønsket panel. Etter en oppdatering kan en allerede åpen instans måtte tas av og legges til igjen for å laste ny QML-kode.
 
-1. Right-click the Plasma panel.
-2. Select **Add Widgets**.
-3. Search for **System Monitor**.
-4. Drag it onto the panel.
+For en distribuerbar `.plasmoid`-fil kan du kjøre `./package.sh` med Python 3 installert. Installer den genererte filen med `kpackagetool6 --type Plasma/Applet --install org.vc.systemmonitor-v1.0.0.plasmoid`.
 
-If the widget is already installed, the script updates it in place.
+## Konfigurer
 
-## Update
+Åpne widgetens innstillinger fra kontekstmenyen eller tannhjulet i popupen.
 
-After pulling new changes, run:
+- Under **Panel metrics** kan du slå av hver verdi. En komponent skjules når alle dens verdier er av. Hvis alle verdier er av, kan du fortsatt åpne popupen med widgetikonet.
+- Under **Display** kan du justere maksimal tekststørrelse, overstyre panelfargen, velge °C/°F og GB/GiB, og slå popupgrafene av og på eller endre de to graffargene.
+- Under **Sampling** er standardintervallet **2000 ms**. Du kan velge 500–10000 ms.
+- **GPU PCI identifier** er forhåndsinnstilt til `1002:7550:1458:2424`, satt sammen av leverandør-ID, enhets-ID og de to ID-ene for selve kortet. Dette valget tåler at DRM- og hwmon-numre eller PCI-adresse endres. Hvis flere kort deler identifikatoren, kan du angi den fulle PCI-adressen til ønsket kort fra `lspci -Dnn`. På denne maskinen er den `0000:03:00.0`.
 
-```sh
-./install.sh
-```
+`N/A` betyr at sensoren eller GPU-en mangler, er utilgjengelig, eller at identifikatoren matcher flere kort. CPU-belastning og pakkeeffekt trenger to avlesninger.
 
-If Plasma keeps showing an older copy, restart Plasma Shell:
+## Avinstaller
 
-```sh
-./install.sh --restart-plasma
-```
+Fjern VC System Monitor-instansen fra panelet og kjør `./install.sh --remove`. Skriptet bruker VC System Monitor-ID-en for fjerning.
 
-## Remove
+## Kildekode og lisens
 
-```sh
-./install.sh --remove
-```
+QML-koden ligger i `package/contents/ui`, valg og standardverdier i `package/contents/config`, og sensorinnsamling og konvertering i `package/contents/code`. Se [verifisering og handoff](docs/verification.md) for sensorkilder, målinger og testresultater.
 
-## Manual Installation
-
-You can also install the package by copying it into Plasma's local plasmoid
-directory:
-
-```sh
-mkdir -p ~/.local/share/plasma/plasmoids/com.labatata.sysmonitor
-cp -a package/. ~/.local/share/plasma/plasmoids/com.labatata.sysmonitor/
-```
-
-To update an existing installation, replace the installed directory:
-
-```sh
-rm -rf ~/.local/share/plasma/plasmoids/com.labatata.sysmonitor
-mkdir -p ~/.local/share/plasma/plasmoids/com.labatata.sysmonitor
-cp -a package/. ~/.local/share/plasma/plasmoids/com.labatata.sysmonitor/
-```
-
-To remove it:
-
-```sh
-rm -rf ~/.local/share/plasma/plasmoids/com.labatata.sysmonitor
-```
-
-## Acknowledgements
-The icons used in this project were borrowed from [astra-monitor](https://github.com/AstraExt/astra-monitor).
+Prosjektet viderefører GNU GPL versjon 3 og krediteringen til LaBatata101. Ikonene kommer fra Astra Monitor. [Lisenstekst](LICENSE), [upstream](https://github.com/LaBatata101/kde-system-monitor), [Astra Monitor](https://github.com/AstraExt/astra-monitor).

@@ -1,23 +1,28 @@
 #!/usr/bin/env bash
-set -e
+set -euo pipefail
 
-PLASMOID_NAME="com.labatata.sysmonitor"
-VERSION=$(grep '"Version"' package/metadata.json | cut -d '"' -f 4)
-FILENAME="${PLASMOID_NAME}-v${VERSION}.plasmoid"
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+python3 - <<'PY'
+import json
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+from zipfile import ZIP_DEFLATED, ZipFile
 
-echo "📦 Packaging $PLASMOID_NAME version $VERSION..."
-
-# A .plasmoid file is just a ZIP archive containing the package files
-# We exclude the git directory, install scripts, and screenshots
-zip -r "$FILENAME" \
-    metadata.json \
-    package/contents \
-    LICENSE \
-    README.md \
-    -x "*.git*" \
-    -x "install.sh" \
-    -x "package.sh" \
-    -x ".qml*"
-
-
-echo "✅ Created package: $FILENAME"
+package = Path("package")
+plugin = json.loads((package / "metadata.json").read_text())["KPlugin"]
+archive = Path(f"{plugin['Id']}-v{plugin['Version']}.plasmoid")
+with NamedTemporaryFile(dir=".", suffix=".tmp", delete=False) as temporary:
+    staging = Path(temporary.name)
+try:
+    with ZipFile(staging, "w", ZIP_DEFLATED) as bundle:
+        for file in sorted(package.rglob("*")):
+            if file.is_file():
+                bundle.write(file, file.relative_to(package))
+        bundle.write("LICENSE")
+        bundle.write("README.md")
+    staging.chmod(0o644)
+    staging.replace(archive)
+finally:
+    staging.unlink(missing_ok=True)
+print(archive.resolve())
+PY

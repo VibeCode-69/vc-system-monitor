@@ -2,12 +2,37 @@ import QtQuick
 import org.kde.kirigami as Kirigami
 import org.kde.plasma.plasma5support as P5Support
 import org.kde.plasma.plasmoid
+import "../code/Sensors.js" as Sensors
 
 PlasmoidItem {
     id: root
 
     //  Exposed data
     property real cpuTotal: 0
+    property bool cpuUsageAvailable: false
+    property var cpuTctl: null
+    property var cpuPower: null
+    property var ramFraction: null
+    property var selectedGpu: null
+    property var fans: []
+    readonly property var settings: Plasmoid.configuration
+    readonly property int pollInterval: Math.max(500, Math.min(10000, settings.updateInterval))
+    readonly property int sampleLimit: 60
+    readonly property color panelColor: settings.customPanelColor ? settings.panelColor : Kirigami.Theme.textColor
+    readonly property color graphColor: settings.graphColor
+    readonly property color graphSecondaryColor: settings.graphSecondaryColor
+    readonly property string gpuSelector: {
+        const value = settings.gpuSelector.trim().toLowerCase();
+        const address = /^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/;
+        const hardwareId = /^(?:[0-9a-f]{4}:){3}[0-9a-f]{4}$/;
+        return address.test(value) || hardwareId.test(value) ? value : "invalid";
+    }
+    readonly property string _sensorScript: "/bin/bash " + shellQuote(decodeURIComponent(
+        String(Qt.resolvedUrl("../code/read-sensors.sh")).replace(/^file:\/\//, "")))
+    readonly property string _sampleCommand: _sensorScript + " " + gpuSelector
+    property string _pendingSample: ""
+    property var _powerPrevious: null
+    property var _gpuNames: ({})
     property real cpuUser: 0
     property real cpuSystem: 0
     property string cpuModel: ""
@@ -26,8 +51,6 @@ PlasmoidItem {
     property var ramTopProcesses: []
     property string netUploadSpeed: "0 B/s"
     property string netDownloadSpeed: "0 B/s"
-    property string netUploadCompactSpeed: "0   B/s"
-    property string netDownloadCompactSpeed: "0   B/s"
     property real netUploadRaw: 0
     property real netDownloadRaw: 0
     property var netHistory: []
@@ -40,16 +63,8 @@ PlasmoidItem {
     property var storageBlockDevices: []
     property var temperatures: []
     property string systemUptime: ""
-    property var gpus: []
-    property string gpuName: ""
-    property real gpuUsage: 0
-    property real gpuClockMHz: 0
-    property real gpuTemperature: 0
-    property real gpuMemoryUsedMiB: 0
-    property real gpuMemoryTotalMiB: 0
-    property var gpuDevices: []
+    property var gpuUsage: selectedGpu ? selectedGpu.usage : null
     property var gpuProcesses: []
-    property var gpuHistory: []
     property int selectedSection: -1
     //  Internal state
     property var _cpuPrev: ({})
@@ -63,17 +78,11 @@ PlasmoidItem {
             "write": 0,
             "time": 0
         })
-    property var _nvidiaGpuDevices: []
-    property var _sysfsGpuDevices: []
-    property var _nvidiaGpuProcesses: []
-    property var _drmGpuProcesses: []
-    property var _gpuHistories: ({})
+    property var _gpuHistory: []
     readonly property string _topProcessesCommand: "ps -eo pcpu=,comm= --sort=-pcpu 2>/dev/null | awk '$2 !~ /^(ps|awk|sh|bash|dash|zsh)$/ { print; count++; if (count == 5) exit }'"
     readonly property string _ramTopProcessesCommand: "ps -eo rss=,pmem=,comm= --sort=-rss 2>/dev/null | awk '$3 !~ /^(ps|awk|sh|bash|dash|zsh)$/ { print; count++; if (count == 5) exit }'"
-    readonly property string _nvidiaGpuCommand: "command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-gpu=name,utilization.gpu,clocks.current.graphics,temperature.gpu,memory.used,memory.total --format=csv,noheader,nounits 2>/dev/null"
-    readonly property string _nvidiaGpuProcessesCommand: "command -v nvidia-smi >/dev/null 2>&1 && nvidia-smi --query-compute-apps=pid,process_name,used_memory --format=csv,noheader,nounits 2>/dev/null"
-    readonly property string _drmGpuProcessesCommand: "for p in /proc/[0-9]*; do pid=${p##*/}; name=$(cat \"$p/comm\" 2>/dev/null); mem=$(awk 'function flush() { if (vram > 0) { if (cid != \"\") { if (!(cid in seen)) { total += vram; seen[cid] = 1 } } else { total += vram } } cid = \"\"; vram = 0 } FILENAME != file { flush(); file = FILENAME } /^drm-client-id:/ { cid = $2 } /^drm-memory-vram:/ { vram += $2 } END { flush(); if (total > 0) printf \"%.1f\", total / 1024 }' \"$p\"/fdinfo/* 2>/dev/null); if [ -n \"$mem\" ]; then echo \"$pid,$name,$mem\"; fi; done | sort -t, -k3,3nr | head -5"
-    readonly property string _sysfsGpuCommand: "for d in /sys/class/drm/card*/device; do if [ -f \"$d/gpu_busy_percent\" ]; then card=$(basename $(dirname \"$d\")); pci=$(basename $(readlink -f \"$d\")); name=$(lspci -D -s \"$pci\" 2>/dev/null | sed 's/^[^ ]* //; s/.*: //'); busy=$(cat \"$d/gpu_busy_percent\" 2>/dev/null); clock=\"\"; if [ -f \"$d/gt_cur_freq_mhz\" ]; then clock=$(cat \"$d/gt_cur_freq_mhz\" 2>/dev/null); elif [ -f \"$d/pp_dpm_sclk\" ]; then clock=$(grep '\\*' \"$d/pp_dpm_sclk\" 2>/dev/null | sed 's/.*: *//; s/[mM][hH][zZ].*//'); fi; temp=\"\"; for h in \"$d\"/hwmon/hwmon*; do if [ -f \"$h/temp1_input\" ]; then temp=$(cat \"$h/temp1_input\" 2>/dev/null); temp=$((temp / 1000)); break; fi; done; vramUsed=\"\"; vramTotal=\"\"; if [ -f \"$d/mem_info_vram_used\" ]; then vramUsed=$(cat \"$d/mem_info_vram_used\" 2>/dev/null); vramUsed=$((vramUsed / 1048576)); fi; if [ -f \"$d/mem_info_vram_total\" ]; then vramTotal=$(cat \"$d/mem_info_vram_total\" 2>/dev/null); vramTotal=$((vramTotal / 1048576)); fi; echo \"$card|$pci|$name|$busy|$clock|$temp|$vramUsed|$vramTotal\"; fi; done"
+    readonly property string _gpuProcessesCommand: selectedGpu
+        ? _sensorScript + " --gpu-processes " + selectedGpu.id : ""
     //  Helpers
     readonly property color themeHoverColor: root.withAlpha(Kirigami.Theme.textColor, 0.06)
     readonly property color themeTrackColor: root.withAlpha(Kirigami.Theme.textColor, 0.12)
@@ -98,40 +107,33 @@ PlasmoidItem {
         root.expanded = true;
     }
 
-    function compactToolTipTitle(sectionKey) {
-        switch (sectionKey) {
-        case "cpu":
-            return "CPU";
-        case "ram":
-            return "RAM";
-        case "network":
-            return "Network";
-        case "storage":
-            return "Storage";
-        case "temps":
-            return "Temperatures";
-        case "gpu":
-            return "GPU";
-        }
-        return "System Monitor";
+    function shellQuote(value) {
+        return "'" + value.replace(/'/g, "'\\''") + "'";
     }
 
-    function compactToolTipSummary(sectionKey) {
-        switch (sectionKey) {
-        case "cpu":
-            return "Usage " + root.formatPercent(root.cpuTotal) + " (user " + root.formatPercent(root.cpuUser) + ", system " + root.formatPercent(root.cpuSystem) + ")" + " @ " + root.cpuClockText();
-        case "ram":
-            return root.ramTotal > 0 ? "Used " + root.formatMemoryMib(root.ramUsed) + " / " + root.formatMemoryMib(root.ramTotal) + " (" + root.formatPercent(root.ramUsed / root.ramTotal * 100) + ")" : "Memory usage unavailable";
-        case "network":
-            return "Up " + root.netUploadSpeed + ", down " + root.netDownloadSpeed;
-        case "storage":
-            return root.storageDevices.length > 0 ? root.storageDevices[0].used + " / " + root.storageDevices[0].size + " (" + root.storageDevices[0].percent + "%)" : "Storage usage unavailable";
-        case "temps":
-            return root.compactTemperaturesSummary();
-        case "gpu":
-            return root.gpuTooltipSummary();
-        }
-        return "CPU, RAM, GPU, Network, Storage and Temperatures";
+    function metric(value, unit, decimals = 0) {
+        return typeof value === "number" && Number.isFinite(value)
+            ? value.toFixed(decimals) + (unit === "%" ? "%" : " " + unit) : "N/A";
+    }
+
+    function temp(value) {
+        const fahrenheit = settings.fahrenheit;
+        return metric(value === null ? null : fahrenheit ? value * 9 / 5 + 32 : value,
+            fahrenheit ? "°F" : "°C");
+    }
+
+    function memory(mib, decimals = 1) {
+        return metric(mib === null ? null : mib / (settings.binaryMemory ? 1024 : 1e9 / 1048576),
+            settings.binaryMemory ? "GiB" : "GB", decimals);
+    }
+
+    function ramUsageText() {
+        return metric(ramFraction === null ? null : ramFraction * 100, "%");
+    }
+
+    function historySpan(samples) {
+        const seconds = Math.round(Math.max(0, samples - 1) * pollInterval / 1000);
+        return seconds < 60 ? seconds + " s ago" : Math.floor(seconds / 60) + " min " + seconds % 60 + " s ago";
     }
 
     function openSystemResourceMonitor() {
@@ -156,20 +158,6 @@ PlasmoidItem {
         return (bytes / 1.04858e+06).toFixed(1) + " MB/s";
     }
 
-    function formatCompactRate(bytes) {
-        if (bytes < 1024) {
-            const value = bytes.toFixed(0);
-            let padding = "";
-            for (let i = value.length; i < 4; i++)
-                padding += " ";
-            return value + padding + "B/s";
-        }
-        if (bytes < 1.04858e+06)
-            return (bytes / 1024).toFixed(0) + " KB/s";
-
-        return (bytes / 1.04858e+06).toFixed(1) + " MB/s";
-    }
-
     function formatMemoryKib(kib) {
         if (kib < 1024)
             return kib.toFixed(0) + " KB";
@@ -178,13 +166,6 @@ PlasmoidItem {
             return (kib / 1024).toFixed(kib < 10240 ? 1 : 0) + " MB";
 
         return (kib / 1.04858e+06).toFixed(1) + " GB";
-    }
-
-    function formatMemoryMib(mib) {
-        if (mib < 1024)
-            return mib.toFixed(mib < 100 ? 1 : 0) + " MB";
-
-        return (mib / 1024).toFixed(1) + " GB";
     }
 
     function formatPercent(percent) {
@@ -209,53 +190,17 @@ PlasmoidItem {
         return root.formatCpuClock(root.cpuCoreClocks[coreName] || 0);
     }
 
-    function gpuNameText() {
-        if (root.gpuDevices.length > 1)
-            return root.gpuDevices.length + " GPUs";
-
-        return root.gpuName || (root.gpus.length > 0 ? root.gpus[0] : "GPU");
-    }
-
     function gpuUsageText() {
-        return root.gpuUsage >= 0 ? root.formatPercent(root.gpuUsage) : "unavailable";
-    }
-
-    function gpuClockText() {
-        return root.formatCpuClock(root.gpuClockMHz) || "unavailable";
-    }
-
-    function gpuTemperatureText() {
-        return root.gpuTemperature >= 0 ? root.gpuTemperature.toFixed(0) + " °C" : "unavailable";
-    }
-
-    function gpuMemoryText() {
-        if (root.gpuMemoryTotalMiB <= 0)
-            return "unavailable";
-
-        return root.formatMemoryMib(root.gpuMemoryUsedMiB) + " / " + root.formatMemoryMib(root.gpuMemoryTotalMiB);
-    }
-
-    function gpuTooltipSummary() {
-        return "Usage " + root.gpuUsageText() + " @ " + root.gpuClockText() + " | " + root.gpuTemperatureText();
-    }
-
-    function gpuDeviceUsageText(device) {
-        return device && device.usage >= 0 ? root.formatPercent(device.usage) : "unavailable";
+        return metric(gpuUsage, "%");
     }
 
     function gpuDeviceClockText(device) {
-        return device ? (root.formatCpuClock(device.clockMHz || 0) || "unavailable") : "unavailable";
+        return formatCpuClock(device.clockMHz || 0) || "N/A";
     }
 
     function gpuDeviceMemoryText(device) {
-        if (!device || device.memoryTotalMiB <= 0)
-            return "unavailable";
-
-        return root.formatMemoryMib(device.memoryUsedMiB) + " / " + root.formatMemoryMib(device.memoryTotalMiB);
-    }
-
-    function gpuDeviceTemperatureText(device) {
-        return device && device.temperature > 0 ? device.temperature.toFixed(0) + " °C" : "unavailable";
+        return device.memoryTotalMiB > 0
+            ? memory(device.memoryUsedMiB) + " / " + memory(device.memoryTotalMiB) : "N/A";
     }
 
     function formatStorageBytes(bytes) {
@@ -274,28 +219,19 @@ PlasmoidItem {
         return (bytes / 1.09951e+12).toFixed(1) + " TB";
     }
 
-    function compactTemperaturesSummary() {
-        if (root.temperatures.length === 0)
-            return "Temperature data unavailable";
-
-        let hottest = root.temperatures[0];
-        for (let i = 1; i < root.temperatures.length; i++) {
-            if (root.temperatures[i].value > hottest.value)
-                hottest = root.temperatures[i];
-        }
-        return hottest.label + ": " + hottest.value.toFixed(1) + " °C";
-    }
-
     //  Parsers
     function parseCpuStat(raw) {
         let lines = raw.trim().split("\n");
         let cores = [];
+        root.cpuUsageAvailable = false;
         for (let i = 0; i < lines.length; i++) {
             let line = lines[i];
             if (!line.startsWith("cpu"))
                 break;
 
             let parts = line.split(/\s+/);
+            if (parts.length < 8)
+                continue;
             let name = parts[0];
             let user = parseInt(parts[1]) || 0;
             let nice = parseInt(parts[2]) || 0;
@@ -317,12 +253,8 @@ PlasmoidItem {
                         root.cpuTotal = Math.max(0, Math.min(100, pct));
                         root.cpuUser = Math.max(0, Math.min(100, pctUser));
                         root.cpuSystem = Math.max(0, Math.min(100, pctSys));
-                        let hist = root.cpuHistory.slice();
-                        hist.push(root.cpuTotal / 100);
-                        if (hist.length > 60)
-                            hist.shift();
-
-                        root.cpuHistory = hist;
+                        root.cpuUsageAvailable = true;
+                        root.cpuHistory = Sensors.withSample(root.cpuHistory, root.cpuTotal / 100, root.sampleLimit);
                     } else {
                         cores.push({
                             "name": name,
@@ -350,8 +282,9 @@ PlasmoidItem {
             };
             root._cpuPrev = updated;
         }
-        if (cores.length > 0)
-            root.cpuCores = cores;
+        root.cpuCores = cores;
+        if (lines[0] === "")
+            root._cpuPrev = ({});
     }
 
     function parseMemInfo(raw) {
@@ -362,22 +295,19 @@ PlasmoidItem {
                 info[m[1]] = parseInt(m[2]);
         });
         root.ramTotal = (info["MemTotal"] || 0) / 1024;
-        let free = (info["MemFree"] || 0) / 1024;
         let buf = (info["Buffers"] || 0) / 1024;
         let cache = (info["Cached"] || 0) / 1024;
         let srec = (info["SReclaimable"] || 0) / 1024;
         let shmem = (info["Shmem"] || 0) / 1024;
         root.ramCached = cache + srec - shmem;
-        root.ramFree = free + buf + root.ramCached;
-        root.ramUsed = root.ramTotal - root.ramFree;
+        const available = info["MemAvailable"];
+        root.ramFree = Number.isFinite(available) ? available / 1024 : 0;
+        root.ramUsed = Number.isFinite(available) ? Math.max(0, root.ramTotal - root.ramFree) : 0;
+        root.ramFraction = Number.isFinite(available) ? Sensors.fraction(root.ramUsed, root.ramTotal) : null;
         root.swapTotal = (info["SwapTotal"] || 0) / 1024;
         root.swapUsed = root.swapTotal - (info["SwapFree"] || 0) / 1024;
-        let hist = root.ramHistory.slice();
-        hist.push(root.ramTotal > 0 ? Math.max(0, Math.min(1, root.ramUsed / root.ramTotal)) : 0);
-        if (hist.length > 60)
-            hist.shift();
-
-        root.ramHistory = hist;
+        if (root.ramFraction !== null)
+            root.ramHistory = Sensors.withSample(root.ramHistory, root.ramFraction, root.sampleLimit);
     }
 
     function parseNetDev(raw) {
@@ -407,8 +337,6 @@ PlasmoidItem {
         root.netUploadRaw = txRate;
         root.netDownloadSpeed = root.formatRate(rxRate);
         root.netUploadSpeed = root.formatRate(txRate);
-        root.netDownloadCompactSpeed = root.formatCompactRate(rxRate);
-        root.netUploadCompactSpeed = root.formatCompactRate(txRate);
         let maxRate = Math.max(rxRate, txRate, 1024);
         let hist = root.netHistory.slice();
         hist.push({
@@ -426,7 +354,7 @@ PlasmoidItem {
         let lines = raw.trim().split("\n");
         for (let i = 0; i < lines.length; i++) {
             let parts = lines[i].trim().split(/\s+/);
-            if (parts.length >= 6) {
+            if (parts.length >= 6 && parts[0].startsWith("/dev/")) {
                 let mnt = parts[5];
                 if (mnt === "/" || mnt.startsWith("/home") || mnt.startsWith("/mnt") || mnt.startsWith("/media") || mnt.startsWith("/run/media"))
                     devs.push({
@@ -531,241 +459,87 @@ PlasmoidItem {
     }
 
     function parseSensors(raw) {
-        let temps = [];
-        let section = "";
-        raw.split("\n").forEach(function (line) {
-            // Section header: line starts at col 0, no °C symbol
-            if (line.match(/^[A-Za-z0-9]/) && !line.includes("°C")) {
-                section = line.split(":")[0].trim();
-                return;
-            }
-            let m = line.match(/^([^:]+):\s+[+-]?([\d.]+)°C/);
-            if (m) {
-                let label = (section ? section + "/" : "") + m[1].trim();
-                temps.push({
-                    "label": label,
-                    "value": parseFloat(m[2])
-                });
-            }
-        });
-        if (temps.length > 0)
-            root.temperatures = temps;
-    }
-
-    function parseGpu(raw) {
-        let list = [];
-        raw.trim().split("\n").forEach(function (line) {
-            if (line.indexOf("|") !== -1)
-                return;
-
-            if (line.trim())
-                list.push(line.trim());
-        });
-        root.gpus = list;
-        if (!root.gpuName && list.length > 0)
-            root.gpuName = list[0];
-
-        root.syncGpuDevices(false);
-    }
-
-    function updateGpuHistory(usage) {
-        let hist = root.gpuHistory.slice();
-        hist.push(Math.max(0, Math.min(1, usage / 100)));
-        if (hist.length > 60)
-            hist.shift();
-
-        root.gpuHistory = hist;
-    }
-
-    function syncGpuDevices(sampleHistory) {
-        let shouldSampleHistory = sampleHistory === true;
-        let merged = root._nvidiaGpuDevices.slice();
-        for (let i = 0; i < root._sysfsGpuDevices.length; i++) {
-            let sysfsDevice = root._sysfsGpuDevices[i];
-            let duplicate = false;
-            for (let j = 0; j < merged.length; j++) {
-                if (merged[j].name === sysfsDevice.name || merged[j].id === sysfsDevice.id) {
-                    duplicate = true;
-                    break;
+        const temps = [];
+        const fans = [];
+        let chip = "";
+        const gpu = selectedGpu;
+        let pciChip = "";
+        if (gpu) {
+            const [, bus, slot, func] = gpu.id.split(/[:.]/);
+            const devfn = (parseInt(slot, 16) * 8 + Number(func)).toString(16).padStart(2, "0");
+            pciChip = "amdgpu-pci-" + bus + devfn;
+        }
+        let label = "";
+        for (const line of raw.split("\n")) {
+            if (!line.trim())
+                continue;
+            if (/^\S/.test(line)) {
+                if (line.endsWith(":"))
+                    label = line.slice(0, -1);
+                else {
+                    chip = line;
+                    label = "";
                 }
+                continue;
             }
-            if (!duplicate)
-                merged.push(sysfsDevice);
+            if (chip.startsWith("amdgpu-pci-") && chip !== pciChip)
+                continue;
+            const match = line.match(/^\s+(temp|fan)\d+_input:\s+([+-]?[\d.]+)\s*$/);
+            if (!match || !label)
+                continue;
+            const list = match[1] === "temp" ? temps : fans;
+            list.push({ label: chip + "/" + label, value: Number(match[2]) });
         }
-        for (let k = 0; k < root.gpus.length; k++) {
-            let gpuLabel = root.gpus[k];
-            let normalizedLabel = gpuLabel.toLowerCase();
-            let isNvidiaPlaceholder = normalizedLabel.indexOf("nvidia") !== -1 && root._nvidiaGpuDevices.length > 0;
-            let represented = isNvidiaPlaceholder;
-            for (let m = 0; m < merged.length && !represented; m++) {
-                let normalizedName = String(merged[m].name || "").toLowerCase();
-                represented = normalizedName.length > 0 && (normalizedLabel.indexOf(normalizedName) !== -1 || normalizedName.indexOf(normalizedLabel) !== -1);
-            }
-            if (!represented)
-                merged.push({
-                    "id": "gpu" + k,
-                    "name": gpuLabel,
-                    "usage": 0,
-                    "clockMHz": 0,
-                    "temperature": 0,
-                    "memoryUsedMiB": 0,
-                    "memoryTotalMiB": 0
-                });
-        }
-        let updatedHistories = Object.assign({}, root._gpuHistories);
-        for (let h = 0; h < merged.length; h++) {
-            let device = merged[h];
-            let historyKey = String(device.id || device.name || h);
-            let deviceHistory = (updatedHistories[historyKey] || []).slice();
-            if (shouldSampleHistory) {
-                deviceHistory.push(Math.max(0, Math.min(1, (device.usage || 0) / 100)));
-                if (deviceHistory.length > 60)
-                    deviceHistory.shift();
-            }
-            updatedHistories[historyKey] = deviceHistory;
-            device.history = deviceHistory;
-        }
-        root._gpuHistories = updatedHistories;
-        root.gpuDevices = merged;
-        let summary = null;
-        for (let l = 0; l < merged.length; l++) {
-            if (!summary || merged[l].usage > summary.usage)
-                summary = merged[l];
-        }
-        if (summary) {
-            root.gpuName = summary.name;
-            root.gpuUsage = Math.max(0, Math.min(100, summary.usage || 0));
-            root.gpuClockMHz = summary.clockMHz || 0;
-            root.gpuTemperature = summary.temperature || 0;
-            root.gpuMemoryUsedMiB = summary.memoryUsedMiB || 0;
-            root.gpuMemoryTotalMiB = summary.memoryTotalMiB || 0;
-            root.gpuHistory = summary.history || [];
-        }
+        temperatures = temps;
+        root.fans = fans;
     }
 
-    function parseNvidiaGpu(raw) {
-        let devices = [];
-        raw.trim().split("\n").forEach(function (line, index) {
-            let parts = line.split(",");
-            if (parts.length < 6)
-                return;
-
-            devices.push({
-                "id": "nvidia" + index,
-                "name": parts[0].trim(),
-                "usage": Math.max(0, Math.min(100, parseFloat(parts[1]) || 0)),
-                "clockMHz": parseFloat(parts[2]) || 0,
-                "temperature": parseFloat(parts[3]) || 0,
-                "memoryUsedMiB": parseFloat(parts[4]) || 0,
-                "memoryTotalMiB": parseFloat(parts[5]) || 0
-            });
-        });
-        root._nvidiaGpuDevices = devices;
-        root.syncGpuDevices(devices.length > 0);
-    }
-
-    function parseNvidiaGpuProcesses(raw) {
-        let processes = [];
-        raw.trim().split("\n").forEach(function (line) {
-            let parts = line.split(",");
-            if (parts.length < 3)
-                return;
-
-            let pid = parseInt(parts[0]) || 0;
-            let name = parts[1].trim();
-            let memoryMiB = parseFloat(parts[2]) || 0;
-            if (pid > 0 && name.length > 0)
-                processes.push({
-                    "pid": pid,
-                    "name": name,
-                    "memoryMiB": memoryMiB
-                });
-        });
-        root._nvidiaGpuProcesses = processes;
-        root.syncGpuProcesses();
-    }
-
-    function parseDrmGpuProcesses(raw) {
-        let processes = [];
-        raw.trim().split("\n").forEach(function (line) {
-            let parts = line.split(",");
-            if (parts.length < 3)
-                return;
-
-            let pid = parseInt(parts[0]) || 0;
-            let name = parts[1].trim();
-            let memoryMiB = parseFloat(parts[2]) || 0;
-            if (pid > 0 && name.length > 0)
-                processes.push({
-                    "pid": pid,
-                    "name": name,
-                    "memoryMiB": memoryMiB
-                });
-        });
-        root._drmGpuProcesses = processes;
-        root.syncGpuProcesses();
-    }
-
-    function syncGpuProcesses() {
-        let byPid = {};
-        let merged = [];
-
-        function addProcesses(processes) {
-            for (let i = 0; i < processes.length; i++) {
-                let processInfo = processes[i];
-                let key = String(processInfo.pid);
-                if (byPid[key]) {
-                    byPid[key].memoryMiB = Math.max(byPid[key].memoryMiB, processInfo.memoryMiB);
-                } else {
-                    byPid[key] = {
-                        "pid": processInfo.pid,
-                        "name": processInfo.name,
-                        "memoryMiB": processInfo.memoryMiB
-                    };
-                    merged.push(byPid[key]);
-                }
-            }
+    function parseGpuNames(raw) {
+        const names = {};
+        for (const line of raw.split("\n")) {
+            const match = line.match(/^([0-9a-f:.]+)\s+.*?\[03[0-9a-f]{2}\]:\s+(.*)$/);
+            if (match)
+                names[match[1]] = match[2].replace(/ \[\w{4}:\w{4}\].*$/, "");
         }
-
-        addProcesses(root._nvidiaGpuProcesses);
-        addProcesses(root._drmGpuProcesses);
-        merged.sort(function (a, b) {
-            return b.memoryMiB - a.memoryMiB;
-        });
-        root.gpuProcesses = merged.slice(0, 5);
+        _gpuNames = names;
     }
 
-    function parseSysfsGpu(raw) {
-        let devices = [];
-        raw.trim().split("\n").forEach(function (line, index) {
-            let parts = line.indexOf("|") !== -1 ? line.split("|") : line.split(",");
-            if (parts.length < 2)
-                return;
+    function acceptSample(output) {
+        const sample = Sensors.snapshot(output);
+        parseCpuStat(sample.stat.join("\n"));
+        parseMemInfo(sample.mem.join("\n"));
+        if (sample.net.length)
+            parseNetDev(sample.net.join("\n"));
+        if (sample.disk.length)
+            parseDiskStats(sample.disk.join("\n"));
 
-            if (parts.length >= 8) {
-                devices.push({
-                    "id": parts[1].trim() || parts[0].trim(),
-                    "name": parts[2].trim() || parts[0].trim(),
-                    "usage": Math.max(0, Math.min(100, parseFloat(parts[3]) || 0)),
-                    "clockMHz": parseFloat(parts[4]) || 0,
-                    "temperature": parseFloat(parts[5]) || 0,
-                    "memoryUsedMiB": parseFloat(parts[6]) || 0,
-                    "memoryTotalMiB": parseFloat(parts[7]) || 0
-                });
-                return;
-            }
-            devices.push({
-                "id": parts[0].trim(),
-                "name": root.gpus[index] || parts[0].trim(),
-                "usage": Math.max(0, Math.min(100, parseFloat(parts[1]) || 0)),
-                "clockMHz": parseFloat(parts[2]) || 0,
-                "temperature": parseFloat(parts[3]) || 0,
-                "memoryUsedMiB": parseFloat(parts[4]) || 0,
-                "memoryTotalMiB": parseFloat(parts[5]) || 0
-            });
-        });
-        root._sysfsGpuDevices = devices;
-        root.syncGpuDevices(devices.length > 0);
+        cpuTctl = sample.tctl.length ? Math.max(...sample.tctl) : null;
+        cpuPower = Sensors.packagePower(_powerPrevious, sample);
+        _powerPrevious = { time: sample.time, energy: sample.energy };
+
+        const gpu = sample.gpus.length === 1 ? sample.gpus[0] : null;
+        if (!gpu || !selectedGpu || selectedGpu.id !== gpu.id) {
+            _gpuHistory = [];
+            gpuProcesses = [];
+        }
+        if (gpu) {
+            const name = gpuSelector === "1002:7550:1458:2424" ? "AMD Radeon RX 9070 XT" : _gpuNames[gpu.id];
+            gpu.name = (gpu.name || name || "GPU") + " · " + gpu.id;
+            if (gpu.usage !== null)
+                _gpuHistory = Sensors.withSample(_gpuHistory, gpu.usage / 100, sampleLimit);
+            gpu.history = _gpuHistory;
+        }
+        selectedGpu = gpu;
+    }
+
+    function parseGpuProcesses(output) {
+        const processes = [];
+        for (const line of output.split("\n")) {
+            const [memory, pid, ...name] = line.split("|");
+            if (Number(pid) > 0)
+                processes.push({ pid: Number(pid), name: name.join("|"), memoryMiB: Number(memory) });
+        }
+        gpuProcesses = processes;
     }
 
     function parseCpuInfo(raw) {
@@ -837,104 +611,110 @@ PlasmoidItem {
     preferredRepresentation: compactRepresentation
     toolTipMainText: ""
     toolTipSubText: ""
-    Component.onCompleted: {
-        exe.connectSource("cat /proc/stat");
-        exe.connectSource("cat /proc/diskstats");
-        exe.connectSource(root._topProcessesCommand);
-        exe.connectSource("cat /proc/meminfo");
-        exe.connectSource(root._ramTopProcessesCommand);
-        exe.connectSource("lsblk -J -b -o NAME,SIZE,TYPE,MODEL,TRAN,RM 2>/dev/null");
-        exe.connectSource("cat /proc/cpuinfo");
-        exe.connectSource("lspci 2>/dev/null | grep -iE 'VGA|3D|Display' | sed 's/.*: //'");
-        exe.connectSource(root._nvidiaGpuCommand);
-        exe.connectSource(root._nvidiaGpuProcessesCommand);
-        exe.connectSource(root._drmGpuProcessesCommand);
-        exe.connectSource(root._sysfsGpuCommand);
+    function collect() {
+        if (!_pendingSample) {
+            _pendingSample = _sampleCommand;
+            exe.connectSource(_pendingSample);
+        }
     }
 
-    //  Executable data source
+    readonly property string _pciNamesCommand: "lspci -Dnn"
+    readonly property string _sensorDetailsCommand: "LC_ALL=C sensors -u -A 2>/dev/null"
+    readonly property string _mountsCommand: "df -h --output=source,size,used,avail,pcent,target 2>/dev/null"
+    readonly property string _blocksCommand: "lsblk -J -b -o NAME,SIZE,TYPE,MODEL,TRAN,RM 2>/dev/null"
+
+    function collectDetails() {
+        if (!expanded)
+            return;
+        switch (selectedSection) {
+        case 0:
+            exe.connectSource("cat /proc/cpuinfo");
+            exe.connectSource(_topProcessesCommand);
+            break;
+        case 1:
+            exe.connectSource(_ramTopProcessesCommand);
+            break;
+        case 3:
+            exe.connectSource(_mountsCommand);
+            exe.connectSource(_blocksCommand);
+            break;
+        case 4:
+            exe.connectSource(_sensorDetailsCommand);
+            break;
+        }
+        exe.connectSource("uptime -p");
+    }
+
+    Component.onCompleted: {
+        exe.connectSource(_pciNamesCommand);
+        collect();
+    }
+    onExpandedChanged: collectDetails()
+    onSelectedSectionChanged: collectDetails()
+    onPollIntervalChanged: {
+        cpuHistory = [];
+        ramHistory = [];
+        netHistory = [];
+        storageHistory = [];
+        _gpuHistory = [];
+    }
+    onGpuSelectorChanged: {
+        selectedGpu = null;
+        gpuProcesses = [];
+        _gpuHistory = [];
+    }
+
     P5Support.DataSource {
         id: exe
 
         engine: "executable"
         connectedSources: []
-        onNewData: function (src, data) {
-            exe.disconnectSource(src);
-            let out = data["stdout"] || "";
-            if (src === root._sysfsGpuCommand || src.indexOf("gpu_busy_percent") !== -1)
-                root.parseSysfsGpu(out);
-            else if (src === root._nvidiaGpuCommand || src.indexOf("--query-gpu") !== -1)
-                root.parseNvidiaGpu(out);
-            else if (src === root._nvidiaGpuProcessesCommand || src.indexOf("--query-compute-apps") !== -1)
-                root.parseNvidiaGpuProcesses(out);
-            else if (src === root._drmGpuProcessesCommand || src.indexOf("/proc/[0-9]") !== -1)
-                root.parseDrmGpuProcesses(out);
-            else if (src.indexOf("/proc/stat") !== -1)
-                root.parseCpuStat(out);
-            else if (src.indexOf("/proc/diskstats") !== -1)
-                root.parseDiskStats(out);
-            else if (src.indexOf("/proc/meminfo") !== -1)
-                root.parseMemInfo(out);
-            else if (src.indexOf("/proc/net/dev") !== -1)
-                root.parseNetDev(out);
-            else if (src.indexOf("df ") !== -1)
-                root.parseDf(out);
-            else if (src.indexOf("lsblk -J") !== -1)
-                root.parseBlockDevices(out);
-            else if (src.indexOf("sensors") !== -1)
-                root.parseSensors(out);
-            else if (src.indexOf("uptime") !== -1)
-                root.systemUptime = out.trim().replace(/^up\s+/, "");
-            else if (src.indexOf("lspci") !== -1)
-                root.parseGpu(out);
-            else if (src.indexOf("/proc/cpuinfo") !== -1)
-                root.parseCpuInfo(out);
-            else if (src.indexOf("pcpu=") !== -1)
-                root.parseProcs(out);
-            else if (src.indexOf("rss=") !== -1)
-                root.parseRamProcs(out);
+        onNewData: function (source, data) {
+            exe.disconnectSource(source);
+            const output = data["stdout"] || "";
+            if (source === root._pendingSample) {
+                root._pendingSample = "";
+                if (source === root._sampleCommand)
+                    root.acceptSample(output);
+                else
+                    root.collect();
+            } else if (source === root._pciNamesCommand)
+                root.parseGpuNames(output);
+            else if (source === root._gpuProcessesCommand)
+                root.parseGpuProcesses(output);
+            else if (source === root._sensorDetailsCommand)
+                root.parseSensors(output);
+            else if (source === root._mountsCommand)
+                root.parseDf(output);
+            else if (source === root._blocksCommand)
+                root.parseBlockDevices(output);
+            else if (source === "uptime -p")
+                root.systemUptime = output.trim().replace(/^up\s+/, "");
+            else if (source === "cat /proc/cpuinfo")
+                root.parseCpuInfo(output);
+            else if (source === root._topProcessesCommand)
+                root.parseProcs(output);
+            else if (source === root._ramTopProcessesCommand)
+                root.parseRamProcs(output);
         }
     }
 
-    // Timers
     Timer {
-        interval: Math.max(500, Plasmoid.configuration.updateInterval)
+        interval: root.pollInterval
         running: true
         repeat: true
         onTriggered: {
-            exe.connectSource("cat /proc/stat");
-            exe.connectSource("cat /proc/cpuinfo");
-            exe.connectSource("cat /proc/net/dev");
-            exe.connectSource("cat /proc/diskstats");
-            exe.connectSource(root._topProcessesCommand);
-            exe.connectSource(root._nvidiaGpuCommand);
-            exe.connectSource(root._nvidiaGpuProcessesCommand);
-            exe.connectSource(root._drmGpuProcessesCommand);
-            exe.connectSource(root._sysfsGpuCommand);
+            root.collect();
+            root.collectDetails();
         }
     }
 
     Timer {
-        interval: Math.max(500, Plasmoid.configuration.updateInterval)
-        running: true
+        interval: Math.max(6000, root.pollInterval)
+        running: root.expanded && root.selectedSection === 5 && root.selectedGpu !== null
         repeat: true
-        onTriggered: {
-            exe.connectSource("cat /proc/meminfo");
-            exe.connectSource("df -h --output=source,size,used,avail,pcent,target 2>/dev/null | grep '^/dev'");
-            exe.connectSource("lsblk -J -b -o NAME,SIZE,TYPE,MODEL,TRAN,RM 2>/dev/null");
-            exe.connectSource("sensors 2>/dev/null || echo ''");
-            exe.connectSource("uptime -p 2>/dev/null || uptime");
-            exe.connectSource(root._ramTopProcessesCommand);
-        }
-    }
-
-    Timer {
-        interval: 30000
-        running: true
-        repeat: false
-        onTriggered: {
-            exe.connectSource("lspci 2>/dev/null | grep -iE 'VGA|3D|Display' | sed 's/.*: //'");
-        }
+        triggeredOnStart: true
+        onTriggered: exe.connectSource(root._gpuProcessesCommand)
     }
 
     // Representations

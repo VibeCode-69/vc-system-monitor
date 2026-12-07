@@ -7,13 +7,13 @@
             }
         ],
         "Category": "System Information",
-        "Description": "Panel-friendly system monitor for Plasma 6 with live CPU, GPU, memory, network, storage and temperature metrics.",
+        "Description": "Compact CPU, GPU, VRAM and RAM monitoring for Plasma 6.",
         "Icon": "utilities-system-monitor",
-        "Id": "com.labatata.sysmonitor",
+        "Id": "org.vc.systemmonitor",
         "License": "GPL-3.0",
-        "Name": "System Monitor",
-        "Version": "1.0.1",
-        "Website": ""
+        "Name": "VC System Monitor",
+        "Version": "1.0.0",
+        "Website": "https://github.com/LaBatata101/kde-system-monitor"
     },
     "X-Plasma-API-Minimum-Version": "6.0",
     "X-Plasma-DisplayPlugin": false,

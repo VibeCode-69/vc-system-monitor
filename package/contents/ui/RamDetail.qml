@@ -35,27 +35,28 @@ ColumnLayout {
 
         StatRow {
             label: "Total:"
-            value: ramDetailRoot.parentRef.ramTotal > 0 ? (ramDetailRoot.parentRef.ramTotal / 1024).toFixed(2) + " GB" : "..."
+            value: ramDetailRoot.parentRef.ramTotal > 0 ? ramDetailRoot.parentRef.memory(ramDetailRoot.parentRef.ramTotal, 2) : "..."
         }
 
         StatRow {
             label: "Used:"
-            value: ramDetailRoot.parentRef.ramUsed > 0 ? (ramDetailRoot.parentRef.ramUsed / 1024).toFixed(2) + " GB" : "..."
+            value: ramDetailRoot.parentRef.memory(ramDetailRoot.parentRef.ramFraction === null ? null : ramDetailRoot.parentRef.ramUsed, 2)
         }
 
         StatRow {
-            label: "Free:"
-            value: ramDetailRoot.parentRef.ramFree > 0 ? (ramDetailRoot.parentRef.ramFree / 1024).toFixed(2) + " GB" : "..."
+            label: "Available:"
+            value: ramDetailRoot.parentRef.memory(ramDetailRoot.parentRef.ramFraction === null ? null : ramDetailRoot.parentRef.ramFree, 2)
         }
 
         StatRow {
             label: "Cached:"
-            value: ramDetailRoot.parentRef.ramCached > 0 ? (ramDetailRoot.parentRef.ramCached / 1024).toFixed(2) + " GB" : "..."
+            value: ramDetailRoot.parentRef.ramCached > 0 ? ramDetailRoot.parentRef.memory(ramDetailRoot.parentRef.ramCached, 2) : "..."
         }
     }
 
     // RAM history graph
     ColumnLayout {
+        visible: ramDetailRoot.parentRef.settings.showGraphs
         Layout.fillWidth: true
         Layout.leftMargin: Kirigami.Units.smallSpacing
         Layout.rightMargin: Kirigami.Units.smallSpacing
@@ -74,6 +75,10 @@ ColumnLayout {
                 property color themeTextColor: Kirigami.Theme.textColor
 
                 anchors.fill: ramGraphContainer
+                property color primaryColor: ramDetailRoot.parentRef.graphColor
+                property color secondaryColor: ramDetailRoot.parentRef.graphSecondaryColor
+                onPrimaryColorChanged: ramGraph.requestPaint()
+                onSecondaryColorChanged: ramGraph.requestPaint()
                 onThemeTextColorChanged: ramGraph.requestPaint()
                 onPaint: {
                     let ctx = ramGraph.getContext("2d");
@@ -94,7 +99,7 @@ ColumnLayout {
                     if (history.length < 2)
                         return;
 
-                    ctx.fillStyle = Qt.rgba(0, 0.6, 1, 0.2);
+                    ctx.fillStyle = ramDetailRoot.parentRef.withAlpha(ramDetailRoot.parentRef.graphColor, 0.2);
                     ctx.beginPath();
                     ctx.moveTo(0, ramGraph.height);
                     for (let i = 0; i < history.length; i++) {
@@ -105,7 +110,7 @@ ColumnLayout {
                     ctx.lineTo(plotWidth, ramGraph.height);
                     ctx.closePath();
                     ctx.fill();
-                    ctx.strokeStyle = "#00aaff";
+                    ctx.strokeStyle = ramDetailRoot.parentRef.graphColor;
                     ctx.lineWidth = 1.5;
                     ctx.beginPath();
                     for (let j = 0; j < history.length; j++) {
@@ -180,7 +185,7 @@ ColumnLayout {
 
                 Text {
                     anchors.left: ramXAxisContainer.left
-                    text: "2 mins ago"
+                    text: ramDetailRoot.parentRef.historySpan(ramDetailRoot.parentRef.ramHistory.length)
                     color: ramDetailRoot.parentRef.themeGraphLabelColor
                     font.pixelSize: 9
                 }
@@ -307,12 +312,12 @@ ColumnLayout {
 
         StatRow {
             label: "Total:"
-            value: ramDetailRoot.parentRef.swapTotal > 0 ? (ramDetailRoot.parentRef.swapTotal / 1024).toFixed(2) + " GB" : "None"
+            value: ramDetailRoot.parentRef.swapTotal > 0 ? ramDetailRoot.parentRef.memory(ramDetailRoot.parentRef.swapTotal, 2) : "None"
         }
 
         StatRow {
             label: "Used:"
-            value: ramDetailRoot.parentRef.swapUsed > 0 ? (ramDetailRoot.parentRef.swapUsed / 1024).toFixed(2) + " GB" : "0 GB"
+            value: ramDetailRoot.parentRef.swapUsed > 0 ? ramDetailRoot.parentRef.memory(ramDetailRoot.parentRef.swapUsed, 2) : "0 GB"
         }
     }
 
