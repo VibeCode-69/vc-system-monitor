@@ -12,6 +12,7 @@ Rectangle {
     property string summary: ""
     property int contentMinimumHeight: 0
     property int horizontalPadding: Kirigami.Units.smallSpacing
+    property int contentSpacing: Kirigami.Units.smallSpacing
     property int verticalPadding: Kirigami.Units.smallSpacing
     property color hoverColor: "transparent"
     property bool tooltipActive: true
@@ -39,7 +40,7 @@ Rectangle {
         anchors.right: compactSection.right
         anchors.leftMargin: compactSection.horizontalPadding
         anchors.rightMargin: compactSection.horizontalPadding
-        spacing: Kirigami.Units.smallSpacing
+        spacing: compactSection.contentSpacing
     }
 
     PlasmaCore.ToolTipArea {

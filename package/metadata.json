@@ -12,7 +12,7 @@
         "Id": "org.vc.systemmonitor",
         "License": "GPL-3.0",
         "Name": "VC System Monitor",
-        "Version": "1.0.0",
+        "Version": "1.1.2",
         "Website": "https://github.com/LaBatata101/kde-system-monitor"
     },
     "X-Plasma-API-Minimum-Version": "6.0",

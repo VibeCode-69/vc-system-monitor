@@ -79,8 +79,18 @@ ColumnLayout {
             }
 
             StatRow {
-                label: "Tctl:"
-                value: cpuDetailRoot.parentRef.temp(cpuDetailRoot.parentRef.cpuTctl)
+                readonly property var monitor: cpuDetailRoot.parentRef
+                visible: !!monitor.settings.cpuTemperatureSensor
+                label: monitor.cpuPackageTemperatureLabel + ":"
+                value: monitor.temp(monitor.cpuPackageTemperature)
+            }
+
+            StatRow {
+                readonly property var monitor: cpuDetailRoot.parentRef
+                label: (monitor.settings.cpuTemperatureSensor ? "Selected temperature" : monitor.cpuPackageTemperatureLabel) + ":"
+                value: monitor.temp(monitor.cpuTemperature)
+                valueColor: monitor.temperatureColor(monitor.cpuTemperature, monitor.settings.cpuWarning,
+                    monitor.settings.cpuCritical, Kirigami.Theme.textColor)
             }
 
             StatRow {

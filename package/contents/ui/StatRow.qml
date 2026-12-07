@@ -7,6 +7,7 @@ RowLayout {
 
     property string label: ""
     property string value: ""
+    property alias valueColor: valueLabel.color
 
     Layout.fillWidth: true
 
@@ -17,6 +18,7 @@ RowLayout {
     }
 
     PlasmaComponents.Label {
+        id: valueLabel
         text: statRow.value
         font.pixelSize: 11
         font.bold: true

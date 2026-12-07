@@ -15,35 +15,46 @@ Item {
     readonly property var settings: parentRef.settings
     readonly property var gpu: parentRef.selectedGpu
     readonly property bool vertical: Plasmoid.formFactor === PlasmaCore.Types.Vertical
-    readonly property int targetSize: settings.panelTextSize
-    readonly property int textSize: height > 0 && !vertical
-        ? Math.max(5, Math.min(targetSize, Math.floor((height - 2) / 2.35))) : targetSize
+    readonly property int availableSize: !vertical && height > 0
+        ? Math.max(5, Math.floor((height - 2) / 2.35)) : 24
+    readonly property int automaticSize: vertical
+        ? (width > 0 ? Math.floor(width / 6) : 11) : (height > 0 ? availableSize : 11)
+    readonly property int textSize: Math.min(availableSize, settings.automaticPanelTextSize
+        ? Math.max(8, Math.min(24, automaticSize)) : settings.panelTextSize)
     readonly property int iconSize: Math.round(textSize * 1.33)
-    readonly property int gap: Math.max(3, Kirigami.Units.smallSpacing)
+    readonly property int sectionPadding: Math.max(2, Math.floor(Kirigami.Units.smallSpacing / 2))
+    readonly property string metricSeparator: "\u2009·\u2009"
+    readonly property string temperatureExample: settings.fahrenheit ? "199 °F" : "99 °C"
     readonly property var sections: [
         { title: "CPU", icon: "am-cpu-symbolic", page: 0, metrics: [
             [settings.showCpuUsage, "Usage", parentRef.metric(parentRef.cpuUsageAvailable ? parentRef.cpuTotal : null, "%"), "100%"],
-            [settings.showCpuTemperature, "Tctl", parentRef.temp(parentRef.cpuTctl), "199 °F"],
+            [settings.showCpuTemperature, settings.cpuTemperatureSensor ? "Temperature" : parentRef.cpuPackageTemperatureLabel,
+                parentRef.temp(parentRef.cpuTemperature), temperatureExample,
+                parentRef.temperatureColor(parentRef.cpuTemperature, settings.cpuWarning, settings.cpuCritical, parentRef.panelColor)],
             [settings.showCpuPower, "Package power", parentRef.metric(parentRef.cpuPower, "W"), "999 W"]
         ] },
         { title: "GPU", icon: "am-gpu-symbolic", page: 5, metrics: [
             [settings.showGpuUsage, "Usage", parentRef.gpuUsageText(), "100%"],
-            [settings.showGpuHotspot, "Hotspot", parentRef.temp(gpu?.hotspot ?? null), "199 °F"],
+            [settings.showGpuHotspot, settings.gpuTemperatureSensor ? "Temperature" : "Hotspot",
+                parentRef.temp(parentRef.gpuTemperature), temperatureExample,
+                parentRef.temperatureColor(parentRef.gpuTemperature, settings.gpuWarning, settings.gpuCritical, parentRef.panelColor)],
             [settings.showGpuPower, "Power", parentRef.metric(gpu?.power ?? null, "W"), "999 W"]
         ] },
         { title: "VRAM", icon: "am-memory-symbolic", page: 5, metrics: [
             [settings.showVramPercent, "Used", parentRef.metric(ratioPercent, "%"), "100%"],
-            [settings.showVramUsed, "Memory used", parentRef.memory(gpu?.memoryUsedMiB ?? null), memoryExample],
-            [settings.showVramTemperature, "Memory temperature", parentRef.temp(gpu?.memoryTemperature ?? null), "199 °F"]
+            [settings.showVramUsed, "Memory used", parentRef.memory(gpu?.memoryUsedMiB ?? null),
+                parentRef.memory(gpu?.memoryTotalMiB ?? null)],
+            [settings.showVramTemperature, "Memory temperature", parentRef.temp(parentRef.vramTemperature), temperatureExample,
+                parentRef.temperatureColor(parentRef.vramTemperature, settings.vramWarning, settings.vramCritical, parentRef.panelColor)]
         ] },
         { title: "RAM", icon: "am-memory-symbolic", page: 1, metrics: [
             [settings.showRamPercent, "Used", parentRef.ramUsageText(), "100%"],
-            [settings.showRamUsed, "Memory used", parentRef.memory(parentRef.ramFraction === null ? null : parentRef.ramUsed), memoryExample]
+            [settings.showRamUsed, "Memory used", parentRef.memory(parentRef.ramFraction === null ? null : parentRef.ramUsed),
+                parentRef.memory(parentRef.ramFraction === null ? null : parentRef.ramTotal)]
         ] }
     ]
     readonly property var vramFraction: Sensors.fraction(gpu?.memoryUsedMiB ?? null, gpu?.memoryTotalMiB ?? null)
     readonly property var ratioPercent: vramFraction === null ? null : vramFraction * 100
-    readonly property string memoryExample: settings.binaryMemory ? "99.9 GiB" : "99.9 GB"
     // Keep the delegate model stable as the display values update.
     readonly property var activeSections: {
         const enabled = [
@@ -56,10 +67,15 @@ Item {
     }
 
     implicitWidth: sectionsLayout.implicitWidth
-    implicitHeight: vertical ? sectionsLayout.implicitHeight : Math.ceil(targetSize * 2.35) + 2
+    implicitHeight: vertical ? sectionsLayout.implicitHeight
+        : Math.ceil((settings.automaticPanelTextSize ? 11 : settings.panelTextSize) * 2.35) + 2
     Layout.minimumWidth: vertical ? 0 : implicitWidth
     Layout.preferredWidth: implicitWidth
     Layout.preferredHeight: implicitHeight
+
+    function withCompactUnit(metric) {
+        return metric.replace(/ (?=\S+$)/, "\u202f");
+    }
 
     GridLayout {
         id: sectionsLayout
@@ -101,7 +117,8 @@ Item {
                     summary: section.metrics.map(metric => metric[1] + " " + metric[2]).join("\n")
                     hoverColor: panel.parentRef.themeHoverColor
                     tooltipActive: !panel.parentRef.expanded
-                    horizontalPadding: panel.gap
+                    horizontalPadding: panel.sectionPadding
+                    contentSpacing: panel.sectionPadding
                     verticalPadding: 1
                     onClicked: panel.parentRef.openSection(section.component.page)
 
@@ -121,19 +138,19 @@ Item {
                         TextMetrics {
                             id: firstWidth
                             font: firstLabel.font
-                            text: section.component.title + (section.firstLineMetric ? "  " + section.metrics[0][3] : "")
+                            text: section.component.title + (section.firstLineMetric ? " " + section.metrics[0][3] : "")
                         }
 
                         TextMetrics {
                             id: secondWidth
                             font: secondLabel.font
-                            text: section.secondLine.map(metric => metric[3]).join(" · ")
+                            text: section.secondLine.map(metric => panel.withCompactUnit(metric[3])).join(panel.metricSeparator)
                         }
 
                         Text {
                             id: firstLabel
                             width: parent.width
-                            text: section.component.title + (section.firstLineMetric ? "  " + section.metrics[0][2] : "")
+                            text: section.component.title + (section.firstLineMetric ? " " + section.metrics[0][2] : "")
                             color: panel.parentRef.panelColor
                             font.bold: true
                             font.pixelSize: panel.textSize
@@ -145,7 +162,12 @@ Item {
                         Text {
                             id: secondLabel
                             width: parent.width
-                            text: section.secondLine.map(metric => metric[2]).join(" · ")
+                            textFormat: Text.StyledText
+                            text: section.secondLine.map(metric => {
+                                const text = panel.withCompactUnit(metric[2]);
+                                return metric[4] && !Qt.colorEqual(metric[4], panel.parentRef.panelColor)
+                                    ? '<font color="' + metric[4] + '">' + text + "</font>" : text;
+                            }).join(panel.metricSeparator)
                             color: panel.parentRef.panelColor
                             font.pixelSize: panel.textSize
                             fontSizeMode: panel.vertical ? Text.HorizontalFit : Text.FixedSize
@@ -168,7 +190,7 @@ Item {
 
         CompactSection {
             visible: panel.activeSections.length === 0
-            title: "VC System Monitor"
+            title: Plasmoid.title
             hoverColor: panel.parentRef.themeHoverColor
             onClicked: panel.parentRef.openSection(0)
 

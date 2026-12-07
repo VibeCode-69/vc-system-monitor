@@ -10,7 +10,10 @@ PlasmoidItem {
     //  Exposed data
     property real cpuTotal: 0
     property bool cpuUsageAvailable: false
-    property var cpuTctl: null
+    property var cpuPackageTemperature: null
+    property string cpuPackageTemperatureLabel: "Package temperature"
+    readonly property var cpuTemperature: settings.cpuTemperatureSensor
+        ? Sensors.manualTemperature(_manualTemperatures, settings.cpuTemperatureSensor) : cpuPackageTemperature
     property var cpuPower: null
     property var ramFraction: null
     property var selectedGpu: null
@@ -25,12 +28,23 @@ PlasmoidItem {
         const value = settings.gpuSelector.trim().toLowerCase();
         const address = /^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/;
         const hardwareId = /^(?:[0-9a-f]{4}:){3}[0-9a-f]{4}$/;
-        return address.test(value) || hardwareId.test(value) ? value : "invalid";
+        return !value ? "auto" : address.test(value) || hardwareId.test(value) ? value : "invalid";
     }
-    readonly property string _sensorScript: "/bin/bash " + shellQuote(decodeURIComponent(
+    readonly property var gpuTemperature: settings.gpuTemperatureSensor
+        ? Sensors.manualTemperature(_manualTemperatures, settings.gpuTemperatureSensor, selectedGpu)
+        : selectedGpu?.hotspot ?? null
+    readonly property var vramTemperature: settings.vramTemperatureSensor
+        ? Sensors.manualTemperature(_manualTemperatures, settings.vramTemperatureSensor, selectedGpu)
+        : selectedGpu?.memoryTemperature ?? null
+    readonly property string _sensorScript: "/bin/bash " + Sensors.shellQuote(decodeURIComponent(
         String(Qt.resolvedUrl("../code/read-sensors.sh")).replace(/^file:\/\//, "")))
-    readonly property string _sampleCommand: _sensorScript + " " + gpuSelector
+    readonly property string sampleCommand: [
+        _sensorScript, gpuSelector, Sensors.shellQuote(settings.cpuTemperatureSensor),
+        Sensors.shellQuote(settings.gpuTemperatureSensor), Sensors.shellQuote(settings.vramTemperatureSensor)
+    ].join(" ")
     property string _pendingSample: ""
+    property bool _ready: false
+    property var _manualTemperatures: []
     property var _powerPrevious: null
     property var _gpuNames: ({})
     property real cpuUser: 0
@@ -107,10 +121,6 @@ PlasmoidItem {
         root.expanded = true;
     }
 
-    function shellQuote(value) {
-        return "'" + value.replace(/'/g, "'\\''") + "'";
-    }
-
     function metric(value, unit, decimals = 0) {
         return typeof value === "number" && Number.isFinite(value)
             ? value.toFixed(decimals) + (unit === "%" ? "%" : " " + unit) : "N/A";
@@ -120,6 +130,14 @@ PlasmoidItem {
         const fahrenheit = settings.fahrenheit;
         return metric(value === null ? null : fahrenheit ? value * 9 / 5 + 32 : value,
             fahrenheit ? "°F" : "°C");
+    }
+
+    function temperatureColor(value, warning, critical, normal) {
+        switch (settings.temperatureWarnings ? Sensors.warningLevel(value, warning, critical) : 0) {
+        case 2: return settings.criticalColor;
+        case 1: return settings.warningColor;
+        default: return normal;
+        }
     }
 
     function memory(mib, decimals = 1) {
@@ -494,16 +512,6 @@ PlasmoidItem {
         root.fans = fans;
     }
 
-    function parseGpuNames(raw) {
-        const names = {};
-        for (const line of raw.split("\n")) {
-            const match = line.match(/^([0-9a-f:.]+)\s+.*?\[03[0-9a-f]{2}\]:\s+(.*)$/);
-            if (match)
-                names[match[1]] = match[2].replace(/ \[\w{4}:\w{4}\].*$/, "");
-        }
-        _gpuNames = names;
-    }
-
     function acceptSample(output) {
         const sample = Sensors.snapshot(output);
         parseCpuStat(sample.stat.join("\n"));
@@ -513,7 +521,9 @@ PlasmoidItem {
         if (sample.disk.length)
             parseDiskStats(sample.disk.join("\n"));
 
-        cpuTctl = sample.tctl.length ? Math.max(...sample.tctl) : null;
+        cpuPackageTemperature = Sensors.cpuTemperature(sample);
+        cpuPackageTemperatureLabel = sample.tctl.length ? "Tctl" : "Package temperature";
+        _manualTemperatures = sample.temperatures;
         cpuPower = Sensors.packagePower(_powerPrevious, sample);
         _powerPrevious = { time: sample.time, energy: sample.energy };
 
@@ -523,8 +533,7 @@ PlasmoidItem {
             gpuProcesses = [];
         }
         if (gpu) {
-            const name = gpuSelector === "1002:7550:1458:2424" ? "AMD Radeon RX 9070 XT" : _gpuNames[gpu.id];
-            gpu.name = (gpu.name || name || "GPU") + " · " + gpu.id;
+            gpu.name = (gpu.name || _gpuNames[gpu.id] || "GPU") + " · " + gpu.id;
             if (gpu.usage !== null)
                 _gpuHistory = Sensors.withSample(_gpuHistory, gpu.usage / 100, sampleLimit);
             gpu.history = _gpuHistory;
@@ -613,7 +622,7 @@ PlasmoidItem {
     toolTipSubText: ""
     function collect() {
         if (!_pendingSample) {
-            _pendingSample = _sampleCommand;
+            _pendingSample = sampleCommand;
             exe.connectSource(_pendingSample);
         }
     }
@@ -646,8 +655,13 @@ PlasmoidItem {
     }
 
     Component.onCompleted: {
+        _ready = true;
         exe.connectSource(_pciNamesCommand);
         collect();
+    }
+    onSampleCommandChanged: {
+        if (_ready)
+            collect();
     }
     onExpandedChanged: collectDetails()
     onSelectedSectionChanged: collectDetails()
@@ -674,12 +688,12 @@ PlasmoidItem {
             const output = data["stdout"] || "";
             if (source === root._pendingSample) {
                 root._pendingSample = "";
-                if (source === root._sampleCommand)
+                if (source === root.sampleCommand)
                     root.acceptSample(output);
                 else
                     root.collect();
             } else if (source === root._pciNamesCommand)
-                root.parseGpuNames(output);
+                root._gpuNames = Sensors.gpuNames(output);
             else if (source === root._gpuProcessesCommand)
                 root.parseGpuProcesses(output);
             else if (source === root._sensorDetailsCommand)

@@ -76,8 +76,17 @@ ColumnLayout {
         }
 
         StatRow {
+            visible: !!gpuDetailRoot.parentRef.settings.gpuTemperatureSensor
             label: "Hotspot:"
             value: gpuDetailRoot.parentRef.temp(gpuDeviceDelegate.modelData.hotspot)
+        }
+
+        StatRow {
+            readonly property var monitor: gpuDetailRoot.parentRef
+            label: monitor.settings.gpuTemperatureSensor ? "Selected temperature:" : "Hotspot:"
+            value: monitor.temp(monitor.gpuTemperature)
+            valueColor: monitor.temperatureColor(monitor.gpuTemperature, monitor.settings.gpuWarning,
+                monitor.settings.gpuCritical, Kirigami.Theme.textColor)
         }
 
         StatRow {
@@ -86,8 +95,17 @@ ColumnLayout {
         }
 
         StatRow {
+            visible: !!gpuDetailRoot.parentRef.settings.vramTemperatureSensor
             label: "VRAM temperature:"
             value: gpuDetailRoot.parentRef.temp(gpuDeviceDelegate.modelData.memoryTemperature)
+        }
+
+        StatRow {
+            readonly property var monitor: gpuDetailRoot.parentRef
+            label: monitor.settings.vramTemperatureSensor ? "Selected VRAM temperature:" : "VRAM temperature:"
+            value: monitor.temp(monitor.vramTemperature)
+            valueColor: monitor.temperatureColor(monitor.vramTemperature, monitor.settings.vramWarning,
+                monitor.settings.vramCritical, Kirigami.Theme.textColor)
         }
 
         StatRow {

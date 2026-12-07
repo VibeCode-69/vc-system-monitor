@@ -3,6 +3,8 @@ import QtQuick.Controls as QQC2
 import QtQuick.Dialogs
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
+import org.kde.plasma.plasma5support as P5Support
+import "../code/Sensors.js" as Sensors
 
 Kirigami.ScrollablePage {
     id: page
@@ -22,6 +24,7 @@ Kirigami.ScrollablePage {
     property alias cfg_showRamPercent: showRamPercent.checked
     property alias cfg_showRamUsed: showRamUsed.checked
     property alias cfg_updateInterval: updateInterval.value
+    property alias cfg_automaticPanelTextSize: automaticPanelTextSize.checked
     property alias cfg_panelTextSize: panelTextSize.value
     property alias cfg_customPanelColor: customPanelColor.checked
     property alias cfg_panelColor: panelColor.swatch
@@ -30,7 +33,19 @@ Kirigami.ScrollablePage {
     property alias cfg_showGraphs: showGraphs.checked
     property alias cfg_binaryMemory: binaryMemory.checked
     property alias cfg_fahrenheit: fahrenheit.checked
-    property alias cfg_gpuSelector: gpuSelector.text
+    property string cfg_gpuSelector
+    property string cfg_cpuTemperatureSensor
+    property string cfg_gpuTemperatureSensor
+    property string cfg_vramTemperatureSensor
+    property alias cfg_temperatureWarnings: temperatureWarnings.checked
+    property alias cfg_cpuWarning: cpuThresholds.warning
+    property alias cfg_cpuCritical: cpuThresholds.critical
+    property alias cfg_gpuWarning: gpuThresholds.warning
+    property alias cfg_gpuCritical: gpuThresholds.critical
+    property alias cfg_vramWarning: vramThresholds.warning
+    property alias cfg_vramCritical: vramThresholds.critical
+    property alias cfg_warningColor: warningColor.swatch
+    property alias cfg_criticalColor: criticalColor.swatch
     property bool cfg_showCpuUsageDefault
     property bool cfg_showCpuTemperatureDefault
     property bool cfg_showCpuPowerDefault
@@ -43,6 +58,7 @@ Kirigami.ScrollablePage {
     property bool cfg_showRamPercentDefault
     property bool cfg_showRamUsedDefault
     property int cfg_updateIntervalDefault
+    property bool cfg_automaticPanelTextSizeDefault
     property int cfg_panelTextSizeDefault
     property bool cfg_customPanelColorDefault
     property color cfg_panelColorDefault
@@ -52,6 +68,34 @@ Kirigami.ScrollablePage {
     property bool cfg_binaryMemoryDefault
     property bool cfg_fahrenheitDefault
     property string cfg_gpuSelectorDefault
+    property string cfg_cpuTemperatureSensorDefault
+    property string cfg_gpuTemperatureSensorDefault
+    property string cfg_vramTemperatureSensorDefault
+    property bool cfg_temperatureWarningsDefault
+    property int cfg_cpuWarningDefault
+    property int cfg_cpuCriticalDefault
+    property int cfg_gpuWarningDefault
+    property int cfg_gpuCriticalDefault
+    property int cfg_vramWarningDefault
+    property int cfg_vramCriticalDefault
+    property color cfg_warningColorDefault
+    property color cfg_criticalColorDefault
+
+    property var sensorCatalog: Sensors.catalog("")
+    readonly property var activeGpu: Sensors.findGpu(sensorCatalog, cfg_gpuSelector)
+    readonly property string catalogCommand: "/bin/bash " + Sensors.shellQuote(decodeURIComponent(
+        String(Qt.resolvedUrl("../code/read-sensors.sh")).replace(/^file:\/\//, ""))) + " --list-sensors"
+
+    P5Support.DataSource {
+        id: discovery
+        engine: "executable"
+        onNewData: function (source, data) {
+            discovery.disconnectSource(source);
+            page.sensorCatalog = Sensors.catalog(data["stdout"] || "");
+        }
+    }
+
+    Component.onCompleted: discovery.connectSource(catalogCommand)
 
     ColorDialog {
         id: colors
@@ -59,30 +103,74 @@ Kirigami.ScrollablePage {
         onAccepted: control.swatch = selectedColor
     }
 
-    component ColorButton: QQC2.Button {
-        id: button
+    component ColorButton: RowLayout {
+        id: colorField
         property color swatch: "white"
         required property string description
 
-        text: String(swatch)
-        Accessible.name: description
-        onClicked: {
-            colors.control = button;
-            colors.selectedColor = swatch;
-            colors.open();
+        spacing: Kirigami.Units.smallSpacing
+
+        Rectangle {
+            implicitWidth: Kirigami.Units.iconSizes.small
+            implicitHeight: implicitWidth
+            color: colorField.swatch
+            border.color: Kirigami.Theme.disabledTextColor
         }
 
-        contentItem: RowLayout {
-            Rectangle {
-                implicitWidth: Kirigami.Units.iconSizes.small
-                implicitHeight: implicitWidth
-                color: button.swatch
-                border.color: Kirigami.Theme.disabledTextColor
+        QQC2.Button {
+            text: String(colorField.swatch)
+            Accessible.name: colorField.description + " " + text
+            onClicked: {
+                colors.control = colorField;
+                colors.selectedColor = colorField.swatch;
+                colors.open();
             }
+        }
+    }
 
-            QQC2.Label {
-                text: button.text
-            }
+    component SensorChoice: QQC2.ComboBox {
+        required property var options
+        required property string selectedValue
+        property string automaticLabel: "Automatic"
+        property string savedLabel: "Unavailable · " + selectedValue
+        readonly property var choices: {
+            const choices = [{ label: automaticLabel, value: "" }].concat(options);
+            if (selectedValue && !choices.some(choice => choice.value === selectedValue))
+                choices.push({ label: savedLabel, value: selectedValue });
+            return choices;
+        }
+
+        Layout.minimumWidth: 0
+        Layout.preferredWidth: Kirigami.Units.gridUnit * 20
+        Layout.fillWidth: true
+        model: choices
+        textRole: "label"
+        valueRole: "value"
+        currentIndex: choices.findIndex(choice => choice.value === selectedValue)
+    }
+
+    component Thresholds: RowLayout {
+        property alias warning: warningEntry.value
+        property alias critical: criticalEntry.value
+
+        QQC2.Label { text: "Warning" }
+        QQC2.SpinBox {
+            id: warningEntry
+            from: 0
+            to: 149
+            editable: true
+            Accessible.name: "Warning temperature in Celsius"
+            onValueModified: criticalEntry.value = Math.max(criticalEntry.value, value + 1)
+        }
+
+        QQC2.Label { text: "Critical" }
+        QQC2.SpinBox {
+            id: criticalEntry
+            from: 1
+            to: 150
+            editable: true
+            Accessible.name: "Critical temperature in Celsius"
+            onValueModified: warningEntry.value = Math.min(warningEntry.value, value - 1)
         }
     }
 
@@ -96,7 +184,7 @@ Kirigami.ScrollablePage {
             Kirigami.FormData.label: "CPU"
             spacing: Kirigami.Units.smallSpacing
             QQC2.CheckBox { id: showCpuUsage; text: "Usage (%)" }
-            QQC2.CheckBox { id: showCpuTemperature; text: "Tctl" }
+            QQC2.CheckBox { id: showCpuTemperature; text: "Temperature" }
             QQC2.CheckBox { id: showCpuPower; text: "Power (W)" }
         }
 
@@ -104,7 +192,7 @@ Kirigami.ScrollablePage {
             Kirigami.FormData.label: "GPU"
             spacing: Kirigami.Units.smallSpacing
             QQC2.CheckBox { id: showGpuUsage; text: "Usage (%)" }
-            QQC2.CheckBox { id: showGpuHotspot; text: "Hotspot" }
+            QQC2.CheckBox { id: showGpuHotspot; text: "Temperature" }
             QQC2.CheckBox { id: showGpuPower; text: "Power (W)" }
         }
 
@@ -128,9 +216,16 @@ Kirigami.ScrollablePage {
             Kirigami.FormData.label: "Display"
         }
 
+        QQC2.CheckBox {
+            id: automaticPanelTextSize
+            Kirigami.FormData.label: "Panel text size"
+            text: "Fit to panel"
+        }
+
         QQC2.SpinBox {
             id: panelTextSize
-            Kirigami.FormData.label: "Panel text size"
+            Kirigami.FormData.label: "Manual size (px)"
+            enabled: !automaticPanelTextSize.checked
             from: 8
             to: 24
             editable: true
@@ -181,6 +276,44 @@ Kirigami.ScrollablePage {
 
         QQC2.Label {
             Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Temperature warnings (°C)"
+        }
+
+        QQC2.CheckBox {
+            id: temperatureWarnings
+            text: "Color temperatures at warning and critical levels"
+        }
+
+        Thresholds {
+            id: cpuThresholds
+            Kirigami.FormData.label: "CPU"
+            enabled: temperatureWarnings.checked
+        }
+        Thresholds {
+            id: gpuThresholds
+            Kirigami.FormData.label: "GPU"
+            enabled: temperatureWarnings.checked
+        }
+        Thresholds {
+            id: vramThresholds
+            Kirigami.FormData.label: "VRAM"
+            enabled: temperatureWarnings.checked
+        }
+        ColorButton {
+            id: warningColor
+            Kirigami.FormData.label: "Warning color"
+            description: "Choose warning color"
+            enabled: temperatureWarnings.checked
+        }
+        ColorButton {
+            id: criticalColor
+            Kirigami.FormData.label: "Critical color"
+            description: "Choose critical color"
+            enabled: temperatureWarnings.checked
+        }
+
+        QQC2.Label {
+            Kirigami.FormData.isSection: true
             Kirigami.FormData.label: "Sampling"
         }
 
@@ -193,15 +326,43 @@ Kirigami.ScrollablePage {
             editable: true
         }
 
-        QQC2.TextField {
-            id: gpuSelector
-            Kirigami.FormData.label: "GPU PCI identifier"
-            placeholderText: "1002:7550:1458:2424"
-            selectByMouse: true
-            maximumLength: 19
-            validator: RegularExpressionValidator {
-                regularExpression: /(?:[0-9a-fA-F]{4}:[0-9a-fA-F]{2}:[0-9a-fA-F]{2}\.[0-7]|(?:[0-9a-fA-F]{4}:){3}[0-9a-fA-F]{4})/
-            }
+        QQC2.Label {
+            Kirigami.FormData.isSection: true
+            Kirigami.FormData.label: "Sensors"
+        }
+
+        SensorChoice {
+            Kirigami.FormData.label: "Graphics card"
+            options: Sensors.gpuOptions(page.sensorCatalog)
+            selectedValue: page.cfg_gpuSelector
+            automaticLabel: "Automatic" + (page.sensorCatalog.automaticGpu
+                ? " · " + (Sensors.findGpu(page.sensorCatalog, "")?.label ?? page.sensorCatalog.automaticGpu) : "")
+            savedLabel: page.activeGpu ? page.activeGpu.label : "Unavailable · " + selectedValue
+            onActivated: page.cfg_gpuSelector = currentValue
+        }
+
+        SensorChoice {
+            Kirigami.FormData.label: "CPU temperature"
+            options: Sensors.temperatureOptions(page.sensorCatalog, "")
+            selectedValue: page.cfg_cpuTemperatureSensor
+            automaticLabel: "Automatic (CPU package)"
+            onActivated: page.cfg_cpuTemperatureSensor = currentValue
+        }
+
+        SensorChoice {
+            Kirigami.FormData.label: "GPU temperature"
+            options: Sensors.temperatureOptions(page.sensorCatalog, page.activeGpu?.id ?? "")
+            selectedValue: page.cfg_gpuTemperatureSensor
+            automaticLabel: "Automatic (hotspot)"
+            onActivated: page.cfg_gpuTemperatureSensor = currentValue
+        }
+
+        SensorChoice {
+            Kirigami.FormData.label: "VRAM temperature"
+            options: Sensors.temperatureOptions(page.sensorCatalog, page.activeGpu?.id ?? "")
+            selectedValue: page.cfg_vramTemperatureSensor
+            automaticLabel: "Automatic (video memory)"
+            onActivated: page.cfg_vramTemperatureSensor = currentValue
         }
     }
 }

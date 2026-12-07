@@ -1,5 +1,23 @@
 # Verifisering og handoff
 
+## Oppdatering 1.1.2
+
+Widgeten heter nå **VC System Monitor**. Den beholder ID-en `org.vc.systemmonitor` slik at installerte panelinstanser beholder innstillingene ved oppgradering.
+
+## Oppdatering 1.1.1
+
+Feltene i panelet fikk mindre luft rundt ikoner, skilletegn og enheter. Normalbredden tar hensyn til valgt temperaturenhet og kapasiteten til hvert minnefelt. I en isolert Plasma-økt med de samme testverdiene og 19 px skrift sank bredden fra 647 til 570 px ved 47 px tilgjengelig panelhøyde. Kontrollerte at alle tall og enheter fikk plass med manuell tekststørrelse, Fahrenheit, GiB, i vertikalt panel og når en seksjon var slått av.
+
+## Oppdatering 1.1.0
+
+- Den lokale `main`-grenen i `~/vc-system-monitor` har automatisk GPU- og temperatursensorvalg, manuelle sensorvalg, automatisk paneltekst og konfigurerbare temperaturfarger. Standardintervallet er fortsatt 2000 ms.
+- Den virkelige maskinen identifiserte RX 9070 XT som automatisk valg og lot Radeon 610M velges manuelt. Kontrollerte Tccd1, GPU edge og VRAM via sysfs med manuelle valg. Manglende valg og temperaturvalg som tilhørte det andre grafikkortet ga `N/A`.
+- Plasma SDK viste 9 px tekst ved 24 px tilgjengelig panelhøyde og 19 px ved 47 px. Et vertikalt panel med 62 px tilgjengelig bredde valgte 10 px. Manuelt 8 px fungerte i alle tre tilfellene. Qt-testen med KDEs stil bekreftet at fargekoden vises én gang og at et nytt fargevalg blir lagret i innstillingen. Varsel- og kritisk farge ble også kontrollert med Fahrenheit som visningsenhet.
+- Kontrollerte at alle seks popupfanene viste hele navnet på én linje. Med faneraden begrenset til 220 px kunne den rulles horisontalt, med hele navn.
+- Ved 30 vekslende kjøringer av måleskriptet var mediantiden 2,93 ms med automatisk valg og 6,87 ms med tre manuelle temperaturvalg. Forrige skript brukte 2,47 ms i samme kjøring. Dette måler innsamlingen, inkludert oppstart av skriptet. Innlastingen i det aktive panelet på de fysiske skjermene er ikke verifisert.
+
+## Første versjon
+
 Lokal gren `vc/system-monitor`, basert på upstream `main` ved `ed41bb8`. Testmaskinen kjører CachyOS med Plasma 6.8.4 og Wayland, Ryzen 7 9700X, Gigabyte Radeon RX 9070 XT og 32 GB DDR5. Forhåndsvisning, måling og skriptkjøring brukte maskinens reelle sensorer.
 
 Jeg fant ingen ICM-mal i prosjektmappen eller de lokale prosjektmappene som var relevante for denne oppgaven. Installasjon og drift er dokumentert i rotens README, med test og handoff i det eksisterende `docs/`.
@@ -32,7 +50,7 @@ Lukket panel kjører ett kort Bash-kall per måleintervall via eksisterende Plas
 
 Ved 30 repetisjoner på testmaskinen var mediantiden 2,01 ms for den vanlige sampleren (95-persentil 2,92 ms). Den brukte ca. 2,03 ms CPU-tid per kall, tilsvarende ca. 0,10 % av én kjerne ved 2000 ms. GPU-prosesskallet tok 27,60 ms i median og brukte ca. 31,92 ms CPU-tid. Disse to målingene gjelder innsamling alene.
 
-I en separat 20-sekunders måling av hele forhåndsvisningen, inkludert barn som var ferdig, brukte lukket widget 0,35 % av én CPU-kjerne. Testverten hadde 34,8 MiB privat minne med VC System Monitor og 24,2 MiB med en tom widget i samme paneltype, en forskjell på 10,6 MiB. Dette måler den isolerte testverten med programvaregjengivelse. Minne og CPU i den aktive Plasma-prosessen er ikke direkte målt.
+I en separat 20-sekunders måling av hele forhåndsvisningen, inkludert barn som var ferdig, brukte lukket widget 0,35 % av én CPU-kjerne. Testverten hadde 34,8 MiB privat minne med systemmonitoren og 24,2 MiB med en tom widget i samme paneltype, en forskjell på 10,6 MiB. Dette måler den isolerte testverten med programvaregjengivelse. Minne og CPU i den aktive Plasma-prosessen er ikke direkte målt.
 
 ## Handoff
 

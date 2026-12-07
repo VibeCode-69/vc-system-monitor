@@ -1,47 +1,110 @@
 # VC System Monitor
 
-VC System Monitor er en KDE Plasma 6-widget med to tekstlinjer per komponent. Standardoppsettet følger Ryzen 7 9700X og Gigabyte Radeon RX 9070 XT på målmaskinen. Widget-ID er `org.vc.systemmonitor`. Den kan installeres sammen med upstream-widgeten `com.labatata.sysmonitor`.
+VC System Monitor is a KDE Plasma 6 widget for monitoring CPU, GPU, VRAM, and RAM. Each panel section has an icon and two lines of text. Click a section to open its details. The widget has its own ID, `org.vc.systemmonitor`, so it can be installed alongside the original widget. [Original project](https://github.com/LaBatata101/kde-system-monitor)
 
-| Komponent | Målinger i panelet |
-| --- | --- |
-| CPU | Belastning i %, Tctl og pakkeeffekt i W |
-| GPU | Belastning i %, hotspot/junction og effekt i W |
-| VRAM | Brukt minne i % og GB, samt minnetemperatur |
-| RAM | Brukt minne i % og GB |
+## Install from a downloaded source folder
 
-Klikk på en komponent for å åpne detaljvisningen. Popupen har faner for CPU, RAM, nettverk, lagring, sensorer og GPU. CPU- og GPU-historikk, RAM-, nettverks- og lagringsgrafer, prosessoversikter og tilgjengelige viftehastigheter finnes her. VRAM åpner GPU-fanen.
+VC System Monitor uses the same folder structure as the original project. You can install it from a local source folder, a Git clone, or an extracted source ZIP. If the VC System Monitor repository is hosted on GitHub, choose **Code → Download ZIP**. [Download source code from GitHub](https://docs.github.com/en/repositories/working-with-files/using-files/downloading-source-code-archives)
 
-## Installer eller oppdater
-
-Krever KDE Plasma 6 med Plasma5Support («executable»), Bash og Linux med lesetilgang til de relevante kjernesensorene. Installer `lm-sensors` for popupfanen **Sensors**. `pciutils` er valgfritt og gir produktnavn ved bruk av et annet PCI-kort.
-
-Kjør fra prosjektmappen.
+Open a terminal in the extracted folder that contains `install.sh` and `package/`. Run the following command as your regular user.
 
 ```sh
-./install.sh
+bash ./install.sh
 ```
 
-Åpne Plasma-panelets widgetvelger, søk etter **VC System Monitor** og legg den på ønsket panel. Etter en oppdatering kan en allerede åpen instans måtte tas av og legges til igjen for å laste ny QML-kode.
+1. Open the Plasma panel’s widget picker.
+2. Search for **VC System Monitor**.
+3. Add the widget to a horizontal or vertical panel.
 
-For en distribuerbar `.plasmoid`-fil kan du kjøre `./package.sh` med Python 3 installert. Installer den genererte filen med `kpackagetool6 --type Plasma/Applet --install org.vc.systemmonitor-v1.0.0.plasmoid`.
+The script uses `kpackagetool6` to install or upgrade the widget in your user account. To update it, run the same command from the new source folder. If an existing panel widget still shows the old layout, sign out and back in to reload it with your panel settings.
 
-## Konfigurer
+### Copy the widget files manually
 
-Åpne widgetens innstillinger fra kontekstmenyen eller tannhjulet i popupen.
+For a fresh installation, you can also copy the contents of `package/` directly, as described by the original project. Run these commands from the source folder.
 
-- Under **Panel metrics** kan du slå av hver verdi. En komponent skjules når alle dens verdier er av. Hvis alle verdier er av, kan du fortsatt åpne popupen med widgetikonet.
-- Under **Display** kan du justere maksimal tekststørrelse, overstyre panelfargen, velge °C/°F og GB/GiB, og slå popupgrafene av og på eller endre de to graffargene.
-- Under **Sampling** er standardintervallet **2000 ms**. Du kan velge 500–10000 ms.
-- **GPU PCI identifier** er forhåndsinnstilt til `1002:7550:1458:2424`, satt sammen av leverandør-ID, enhets-ID og de to ID-ene for selve kortet. Dette valget tåler at DRM- og hwmon-numre eller PCI-adresse endres. Hvis flere kort deler identifikatoren, kan du angi den fulle PCI-adressen til ønsket kort fra `lspci -Dnn`. På denne maskinen er den `0000:03:00.0`.
+```sh
+widget_dir="${XDG_DATA_HOME:-$HOME/.local/share}/plasma/plasmoids/org.vc.systemmonitor"
+mkdir -p -- "$widget_dir"
+cp -a -- package/. "$widget_dir/"
+```
 
-`N/A` betyr at sensoren eller GPU-en mangler, er utilgjengelig, eller at identifikatoren matcher flere kort. CPU-belastning og pakkeeffekt trenger to avlesninger.
+Check that `metadata.json` and `contents/` are directly inside the widget folder. For later updates, run `bash ./install.sh`.
 
-## Avinstaller
+### Install or build a .plasmoid package
 
-Fjern VC System Monitor-instansen fra panelet og kjør `./install.sh --remove`. Skriptet bruker VC System Monitor-ID-en for fjerning.
+If you have the ready-made package, run this command from the folder containing the file.
 
-## Kildekode og lisens
+```sh
+kpackagetool6 --type Plasma/Applet --install ./org.vc.systemmonitor-v1.1.2.plasmoid
+```
 
-QML-koden ligger i `package/contents/ui`, valg og standardverdier i `package/contents/config`, og sensorinnsamling og konvertering i `package/contents/code`. Se [verifisering og handoff](docs/verification.md) for sensorkilder, målinger og testresultater.
+Use `--upgrade` in place of `--install` if the widget is already installed. To build the package yourself, install Python 3 and run `bash ./package.sh` from the source folder. The script prints the path to the finished package.
 
-Prosjektet viderefører GNU GPL versjon 3 og krediteringen til LaBatata101. Ikonene kommer fra Astra Monitor. [Lisenstekst](LICENSE), [upstream](https://github.com/LaBatata101/kde-system-monitor), [Astra Monitor](https://github.com/AstraExt/astra-monitor).
+### Requirements
+
+- Linux with KDE Plasma 6, `kpackagetool6`, Plasma5Support with the `executable` data source, Bash, and read access to the relevant kernel sensors.
+- `lm-sensors` for the temperature and fan readings in the **Sensors** tab. `pciutils` (`lspci`) is optional and provides human-readable graphics card names.
+- GPU readings come from the Linux AMDGPU driver or from `nvidia-smi` for NVIDIA cards. Available readings depend on the driver and hardware.
+
+## Panel metrics
+
+| Component | Available readings |
+| --- | --- |
+| CPU | Usage (%), Tctl or another package temperature, and package power (W) |
+| GPU | Usage (%), hotspot/junction or the selected temperature, and power (W) |
+| VRAM | Video memory used (% and GB/GiB) and memory temperature |
+| RAM | System memory used (% and GB/GiB) |
+
+Under **Panel metrics**, you can turn each reading off individually. A section is hidden when all its readings are turned off. If you hide every section, you can still open the detail view from the widget icon.
+
+## Detail view
+
+| Tab | Contents |
+| --- | --- |
+| **CPU** | Processor model, clock speed, total, user and system usage, temperature, package power, usage history, top CPU processes, and system uptime. Hover over the history graph for per-core details. |
+| **RAM** | Total, used, available and cached memory, memory history, top processes by memory use, and swap usage. |
+| **Network** | Current upload and download rates and traffic history. |
+| **Storage** | Read and write speeds, activity history, and a device list with capacity and used space where available. |
+| **Sensors** | Temperature and fan readings from available sensors, including motherboard and NVMe sensors. AMDGPU readings are filtered to the selected graphics card. |
+| **GPU** | Usage and history, clock speed, used and total video memory, core temperature, hotspot, memory temperature, power, fan speed, and processes using video memory when the driver reports them. |
+
+Click **VRAM** to go straight to the GPU tab. Tab names stay on one line, and the tab bar scrolls horizontally when space is limited. The bottom of the detail view has shortcuts to KDE System Monitor and the widget settings.
+
+## Settings
+
+Open the settings from the widget’s context menu or the gear icon in the detail view.
+
+- **Display** sizes the panel text automatically with **Fit to panel**. Turn this off to set a preferred size (8–24 px). The text may shrink when space is limited. You can also set a custom panel text color, choose GB/GiB and °C/°F, switch off history graphs, and change both graph colors.
+- **Temperature warnings (°C)** color the CPU, GPU, and VRAM temperature readings in the panel and their detail tabs. You can turn warnings on or off, choose the warning and critical colors, and set thresholds for each component. The default warning/critical thresholds are 80/90 °C for CPU, 90/105 °C for GPU, and 85/100 °C for VRAM. Thresholds are entered in Celsius even when readings are displayed in Fahrenheit.
+- **Sampling** lets you set the update interval from 500 to 10,000 ms. The default is 2,000 ms. Detailed process and device lists are collected while the relevant tab is open.
+- **Sensors** lets you select **Automatic** or a detected graphics card and choose the temperature source for CPU, GPU, and VRAM independently.
+
+### How sensors are selected
+
+Automatic GPU selection favors cards identified as discrete GPUs, then ranks them by reported video memory and uses the system’s primary graphics card to break ties. On the test system, it selects the RX 9070 XT (`0000:03:00.0`). Manual GPU selections use a unique PCI hardware ID where possible and the PCI address otherwise. Temperature sensors are identified by their device and channel name, which avoids relying on changing `hwmonN` numbers.
+
+Automatic temperature selection uses AMD Tctl or another recognized CPU package sensor, the GPU’s hotspot sensor, and the video memory temperature sensor. If the card has no hotspot reading, you can select the core temperature manually when it is available. A sensor on another graphics card becomes available when you select that card.
+
+`N/A` indicates a missing or unavailable reading, or an ambiguous automatic selection. An unavailable manual selection is retained in the settings. CPU usage and package power require two samples. To list the GPUs and temperature sensors detected by the widget, run the following command from the source folder.
+
+```sh
+bash ./package/contents/code/read-sensors.sh --list-sensors
+```
+
+## Uninstall
+
+Remove VC System Monitor from the panel and run either command below.
+
+```sh
+bash ./install.sh --remove
+```
+
+```sh
+kpackagetool6 --type Plasma/Applet --remove org.vc.systemmonitor
+```
+
+## Source, testing, and license
+
+The widget reads Linux sensor data from within Plasma and runs without a separate background service. The widget UI is in `package/contents/ui/`, settings in `package/contents/config/`, and sensor collection in `package/contents/code/`. The tests on CachyOS with a Ryzen 7 9700X and Radeon RX 9070 XT, resource usage measurements, and technical notes are documented separately. [Test results and handoff (in Norwegian)](docs/verification.md)
+
+VC System Monitor retains the GNU GPL version 3 license and credits LaBatata101 for the original widget. The icons come from Astra Monitor. [License](LICENSE) · [Original project](https://github.com/LaBatata101/kde-system-monitor) · [Astra Monitor](https://github.com/AstraExt/astra-monitor)

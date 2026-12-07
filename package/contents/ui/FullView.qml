@@ -30,17 +30,32 @@ Item {
         spacing: 0
 
         PlasmaComponents.TabBar {
-            Layout.fillWidth: true
+            Layout.alignment: Qt.AlignHCenter
+            Layout.minimumWidth: 0
+            Layout.maximumWidth: fullRoot.width
             currentIndex: fullRoot.activeSection
 
             Repeater {
                 model: ["CPU", "RAM", "Network", "Storage", "Sensors", "GPU"]
 
                 PlasmaComponents.TabButton {
+                    id: tab
+
                     required property string modelData
                     required property int index
+
                     text: modelData
+                    leftPadding: Kirigami.Units.smallSpacing
+                    rightPadding: Kirigami.Units.smallSpacing
+                    // Give each label its full width. The native tab bar scrolls if the labels cannot all fit.
+                    width: Math.ceil(labelMetrics.advanceWidth + leftPadding + rightPadding) + 2
                     onClicked: fullRoot.parentRef.selectedSection = index
+
+                    TextMetrics {
+                        id: labelMetrics
+                        font: tab.font
+                        text: tab.text
+                    }
                 }
             }
         }
